@@ -296,3 +296,18 @@ Example: `https://estateedit.org/marketplace/hp-elitebook-840-g8-mwt7aeas?utm_so
 
 ### GA4 events (G-T3WMR3MTQB)
 `listing_view`, `whatsapp_click`, `phone_click`, `viewing_click`, `enquiry_click`, `seller_contact` (any of the contact taps, with `method`), `listing_share` (with `method`). Each carries `listing_type`, `listing_slug`, `listing_title`, `location` and, where a price exists, `value` and `currency`. In GA4, mark `seller_contact` as a key event.
+
+## 8. Phase 4 status (landing pages and internal links)
+
+| Page | Title / H1 (from the data) | Indexed |
+|---|---|---|
+| `/areas/kileleshwa` | Apartments for Sale or to Let in Kileleshwa | yes, while a home there is available |
+| `/areas/kiambu-road` | Furnished Apartments to Let on Kiambu Road | yes, as above |
+| `/residences` | Apartments for Sale and to Let in Nairobi | yes |
+| `/marketplace` | Furniture & Items for Sale in Kenya (becomes "Furniture & Electronics" once the recategorise script runs) | yes; the empty US marketplace is now noindex |
+| `us.estateedit.org/buying-in-nairobi-from-abroad` | Buying or Renting a Home in Nairobi from Abroad | yes, en-US + x-default; apex copy canonicalises to it |
+
+- Area pages exist only where a residence is listed. When everything in an area is sold or let, the page drops out of the sitemap and goes noindex. Marketplace area × category pages already existed (`/marketplace/<category>/<place>`).
+- Copy helpers: `residencesIndexCopy`, `areaResidencesCopy`, `groupNoun` and `priceSummary` in `src/lib/residences.ts`, and `stockedNouns` in `src/lib/marketplace.ts`. They are covered by the check scripts. Nothing names an area, offer or category that has no stock.
+- Internal links: a homepage residences band (homes and area pages), residence breadcrumbs to the area page, /residences to area pages and the from-abroad guide, ItemList on area and developer pages. Marketplace category chips show stocked categories only.
+- USD figures on the from-abroad page come from the same open.er-api.com feed as `src/lib/currency.ts`, cached for a day. If the feed is down, the USD column is hidden.
