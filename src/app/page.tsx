@@ -6,6 +6,7 @@ import { DevelopmentBand } from "@/components/sections/development-band";
 import { Stats } from "@/components/sections/stats";
 import { FeaturedAssets } from "@/components/sections/featured-assets";
 import { MarketplaceTeaser } from "@/components/sections/marketplace-teaser";
+import { ResidencesTeaser } from "@/components/sections/residences-teaser";
 import { Process } from "@/components/sections/process";
 import { Clients } from "@/components/sections/clients";
 import { Contact } from "@/components/sections/contact";
@@ -60,6 +61,7 @@ export default function Home() {
       <Suspense fallback={<GridFallback kind="listings" />}>
         <MarketplaceTeaser limit={4} />
       </Suspense>
+      <ResidencesTeaser />
       <Process />
       <Clients />
       <Contact />

@@ -11,6 +11,7 @@ import {
   formatListingPrice,
   listingImageAlt,
   resolvePlace,
+  stockedNouns,
 } from "@/lib/marketplace";
 
 /**
@@ -40,7 +41,7 @@ export async function MarketplaceTeaser({ limit = 4 }: { limit?: number }) {
           <div className="max-w-xl">
             <p className="eyebrow mb-4">The Marketplace</p>
             <h2 className="text-balance font-display text-4xl font-light text-navy sm:text-5xl">
-              Shop curated furniture &amp; estate items in {place}
+              Shop {stockedNouns(listings.map((l) => l.category)).toLowerCase()} in {place}
             </h2>
           </div>
           <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">

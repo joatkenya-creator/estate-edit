@@ -12,7 +12,7 @@ import { ROLE_LABEL, getCompany } from "@/lib/companies";
 import { residencesForCompany } from "@/lib/residences";
 import { developmentHref, getDevelopments } from "@/lib/developments";
 import { DEVELOPMENTS_LIVE } from "@/lib/site";
-import { SITE_URL, breadcrumbJsonLd, buildOpenGraph, clampTitle, companyJsonLd } from "@/lib/seo";
+import { SITE_URL, breadcrumbJsonLd, buildOpenGraph, clampTitle, companyJsonLd, itemListJsonLd } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -61,6 +61,14 @@ export default async function CompanyPage({ params, searchParams }: Props) {
   return (
     <main className="flex-1">
       <JsonLd data={companyJsonLd(company)} />
+      {listed.length + developed.length > 0 && (
+        <JsonLd
+          data={itemListJsonLd(
+            `Residences by ${company.name}`,
+            [...new Set([...listed, ...developed].map((r) => `/residences/${r.slug}`))],
+          )}
+        />
+      )}
       <JsonLd
         data={breadcrumbJsonLd([
           { name: "Home", path: "/" },
