@@ -8,6 +8,7 @@ import { categoryByValue, cityOf, resolvePlace } from "@/lib/marketplace";
 import { coverImage, getResidences, residenceMetaDescription } from "@/lib/residences";
 import { getCompanies } from "@/lib/companies";
 import { developmentHref, getDevelopments } from "@/lib/developments";
+import { xmlEscape } from "@/lib/utils";
 
 // Regenerate periodically so newly published assets appear without a redeploy.
 export const revalidate = 3600;
@@ -26,14 +27,9 @@ function languages(path: string) {
   };
 }
 
-/**
- * Next's sitemap serializer writes image and video values into the XML as-is,
- * so a URL with "&" (or a title with an apostrophe) breaks the whole file.
- * Escape them here.
- */
-function xml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-}
+// Next's sitemap serializer writes image and video values into the XML as-is,
+// so a URL with "&" (or a title with an apostrophe) breaks the whole file.
+const xml = xmlEscape;
 
 /** "PT8M2S" -> 482 (video sitemaps want whole seconds). */
 function isoDurationSeconds(iso: string): number | undefined {

@@ -24,3 +24,8 @@ export function prefersLightweight(): boolean {
   const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   return Boolean(c?.saveData || c?.effectiveType === "2g" || c?.effectiveType === "slow-2g");
 }
+
+/** Escape text for an XML text node or attribute (sitemaps, product feeds). */
+export function xmlEscape(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
