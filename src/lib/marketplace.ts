@@ -73,6 +73,10 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategory[] = [
     intro: "Tools, machinery and business equipment listed by owners and businesses winding down.",
   },
   {
+    slug: "electronics", value: "electronics", label: "Electronics", noun: "Electronics", primary: true,
+    intro: "Laptops, phones, TVs and other electronics listed directly by their owners. Check the model and condition with the seller before you pay.",
+  },
+  {
     slug: "lighting", value: "lighting", label: "Lighting", noun: "Lighting", primary: false,
     intro: "Chandeliers, lamps and light fittings offered by private sellers.",
   },

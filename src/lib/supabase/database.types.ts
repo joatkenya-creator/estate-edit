@@ -1868,6 +1868,7 @@ export type Database = {
         | "inventory"
         | "office"
         | "other"
+        | "electronics"
       asset_condition: "new" | "excellent" | "very_good" | "good" | "fair"
       asset_status: "available" | "reserved" | "pending" | "sold" | "withdrawn"
       client_segment:
@@ -2188,6 +2189,7 @@ export const Constants = {
         "inventory",
         "office",
         "other",
+        "electronics",
       ],
       asset_condition: ["new", "excellent", "very_good", "good", "fair"],
       asset_status: ["available", "reserved", "pending", "sold", "withdrawn"],

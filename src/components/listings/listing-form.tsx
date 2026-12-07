@@ -39,6 +39,7 @@ const CATEGORIES = [
   { value: "equipment", label: "Equipment & Tools" },
   { value: "inventory", label: "Inventory" },
   { value: "office", label: "Office Furniture" },
+  { value: "electronics", label: "Electronics (laptops, phones, TVs)" },
   { value: "other", label: "Other" },
 ];
 

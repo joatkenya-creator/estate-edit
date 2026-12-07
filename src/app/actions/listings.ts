@@ -36,7 +36,7 @@ const COMMISSION_RATE = 0;
 const CATEGORIES = [
   "furniture", "fine_art", "jewelry", "vehicles", "collectibles",
   "designer", "lighting", "rugs", "antiques", "equipment",
-  "fleet", "inventory", "office", "other",
+  "fleet", "inventory", "office", "electronics", "other",
 ] as const;
 
 const CONDITIONS = ["new", "excellent", "very_good", "good", "fair"] as const;

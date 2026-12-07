@@ -190,6 +190,7 @@ export const assetCategoryLabel: Record<string, string> = {
   fleet: "Fleet",
   inventory: "Inventory",
   office: "Office",
+  electronics: "Electronics",
   other: "Other",
 };
 
