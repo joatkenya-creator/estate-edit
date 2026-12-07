@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname),
   },
+  // Crawlers and link-preview bots get <title>, canonical and og:* in <head>
+  // instead of streamed into <body>. Overrides Next's default list, which
+  // leaves out Googlebot, TikTok, Telegram and Lighthouse.
+  htmlLimitedBots:
+    /Googlebot|Google-InspectionTool|Storebot-Google|AdsBot-Google|Mediapartners-Google|Google-PageRenderer|bingbot|BingPreview|DuckDuckBot|YandexBot|Baiduspider|Applebot|facebookexternalhit|facebookcatalog|meta-externalagent|WhatsApp|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|TikTok|Bytespider|Pinterest|redditbot|SkypeUriPreview|Embedly|Chrome-Lighthouse/i,
   images: {
     remotePatterns: [
       // Supabase Storage (asset-images bucket) — the client's own photography.
