@@ -1,3 +1,5 @@
+import { pingIndexNow } from "@/lib/indexnow";
+import { siteUrlForRegion } from "@/lib/seo";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { StkCallbackBody } from "@/lib/mpesa";
@@ -67,10 +69,15 @@ export async function POST(request: NextRequest) {
 
   // If paid → activate the listing
   if (succeeded && payment.listing_id) {
-    await supabase
+    const { data: live } = await supabase
       .from("user_listings")
       .update({ status: "active", listing_fee_paid: true })
-      .eq("id", payment.listing_id);
+      .eq("id", payment.listing_id)
+      .select("slug, currency")
+      .maybeSingle();
+    if (live?.slug) {
+      pingIndexNow([`${siteUrlForRegion(live.currency === "USD" ? "virginia" : "kenya")}/marketplace/${live.slug}`]);
+    }
   }
 
   return NextResponse.json({ ResultCode: 0 });

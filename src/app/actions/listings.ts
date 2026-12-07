@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getRegion } from "@/lib/region.server";
 import { regionCurrency } from "@/lib/region";
 import { hasErrors, MAX_PHOTOS, validateListing, type FieldErrors } from "@/lib/validation";
+import { pingIndexNow } from "@/lib/indexnow";
+import { siteUrlForRegion } from "@/lib/seo";
+import { categoryByValue } from "@/lib/marketplace";
 
 export type ListingState = {
   status: "idle" | "success" | "error" | "payment_required";
@@ -149,7 +152,11 @@ async function saveImages(
  * for up to a minute. One tag for the lot: listing writes are rare and a
  * marketplace-wide refresh is far cheaper than getting it subtly wrong.
  */
-function revalidateListings(slugOfListing?: string | null) {
+function revalidateListings(
+  slugOfListing?: string | null,
+  /** A change visible to the public (edited live, sold, withdrawn): tell IndexNow. */
+  publicChange?: { currency: string | null; category: string | null },
+) {
   // Two-argument form: the single-arg `revalidateTag(tag)` is deprecated in
   // Next 16. "max" gives stale-while-revalidate; the explicit revalidatePath
   // calls below cover the two pages the seller looks at immediately after.
@@ -157,6 +164,11 @@ function revalidateListings(slugOfListing?: string | null) {
   revalidatePath("/account/listings");
   revalidatePath("/marketplace");
   if (slugOfListing) revalidatePath(`/marketplace/${slugOfListing}`);
+  if (slugOfListing && publicChange) {
+    const origin = siteUrlForRegion(publicChange.currency === "USD" ? "virginia" : "kenya");
+    const category = categoryByValue(publicChange.category);
+    pingIndexNow([`${origin}/marketplace/${slugOfListing}`, category && `${origin}/marketplace/${category.slug}`]);
+  }
 }
 
 export async function createListing(
@@ -262,7 +274,7 @@ export async function toggleListingSold(listingId: string): Promise<{ error?: st
 
   const { data: listing } = await supabase
     .from("user_listings")
-    .select("status, slug")
+    .select("status, slug, currency, category")
     .eq("id", listingId)
     .eq("user_id", user.id)
     .single();
@@ -280,7 +292,7 @@ export async function toggleListingSold(listingId: string): Promise<{ error?: st
 
   if (error) return { error: error.message };
 
-  revalidateListings(listing.slug);
+  revalidateListings(listing.slug, listing);
   return {};
 }
 
@@ -291,7 +303,7 @@ export async function removeListing(listingId: string): Promise<{ error?: string
 
   const { data: listing } = await supabase
     .from("user_listings")
-    .select("status, slug")
+    .select("status, slug, currency, category")
     .eq("id", listingId)
     .eq("user_id", user.id)
     .single();
@@ -317,7 +329,8 @@ export async function removeListing(listingId: string): Promise<{ error?: string
 
   if (error) return { error: error.message };
 
-  revalidateListings(listing.slug);
+  // Only a listing that was public (active or sold) changes anything a search engine has seen.
+  revalidateListings(listing.slug, listing.status === "active" || listing.status === "sold" ? listing : undefined);
   return {};
 }
 
@@ -356,7 +369,7 @@ export async function updateListing(
   // `user_id` filter on the update itself (plus RLS) so it cannot be bypassed.
   const { data: existing } = await supabase
     .from("user_listings")
-    .select("status, slug, currency")
+    .select("status, slug, currency, category")
     .eq("id", listingId)
     .eq("user_id", user.id)
     .single();
@@ -406,6 +419,6 @@ export async function updateListing(
   }
 
   await saveImages(supabase, listingId, images);
-  revalidateListings(existing.slug);
+  revalidateListings(existing.slug, existing.status === "active" ? { currency: existing.currency, category } : undefined);
   redirect(`/account/listings?updated=${listingId}`);
 }

@@ -1,0 +1,23 @@
+name: IndexNow sweep
+
+# Listings go live through the database's own moderation job (pg_cron), which
+# the app never sees, so the app can't ping IndexNow at that moment. Every 15
+# minutes this submits whatever changed in the last 20 (the overlap covers the
+# sitemap's 5-minute listing cache). Needs the INDEXNOW_SECRET repository
+# secret, the same value as the Worker's INDEXNOW_SECRET.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Submit recently changed URLs
+        env:
+          INDEXNOW_SECRET: ${{ secrets.INDEXNOW_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST "https://estateedit.org/api/indexnow?minutes=20" \
+            -H "x-indexnow-secret: $INDEXNOW_SECRET"
