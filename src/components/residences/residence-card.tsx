@@ -3,7 +3,7 @@ import Image from "next/image";
 import { getCompany } from "@/lib/companies";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { coverImage, enquireHref, formatPrice, formatSpecs, listingTag, type Residence } from "@/lib/residences";
+import { coverImage, enquireHref, formatPrice, formatSpecs, listingTag, residenceImageAlt, type Residence } from "@/lib/residences";
 import { CompanyLogo, MediaPlaceholder, StatusBadge } from "@/components/residences/residence-ui";
 
 const cardSizes = "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw";
@@ -21,7 +21,7 @@ export function ResidenceCard({ residence: r }: { residence: Residence }) {
           image repeats the title link, so it's skipped by keyboard and screen readers. */}
       <Link href={href} tabIndex={-1} aria-hidden="true" className="relative block aspect-[4/5] overflow-hidden bg-navy-deep">
         {cover ? (
-          <Image src={cover} alt="" fill sizes={cardSizes} className="object-cover" />
+          <Image src={cover} alt={residenceImageAlt(r)} fill sizes={cardSizes} className="object-cover" />
         ) : (
           <MediaPlaceholder />
         )}
@@ -152,7 +152,7 @@ export function FeaturedResidenceCard({ residence: r, eyebrow }: { residence: Re
     <article className="grid overflow-hidden rounded-2xl border border-border bg-white shadow-sm lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Link href={href} tabIndex={-1} aria-hidden="true" className="relative block aspect-[4/3] bg-navy-deep lg:aspect-auto lg:min-h-[26rem]">
         {cover ? (
-          <Image src={cover} alt="" fill sizes="(min-width: 1024px) 58vw, 100vw" className="object-cover" />
+          <Image src={cover} alt={residenceImageAlt(r)} fill sizes="(min-width: 1024px) 58vw, 100vw" className="object-cover" />
         ) : (
           <MediaPlaceholder />
         )}

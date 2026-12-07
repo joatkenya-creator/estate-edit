@@ -16,7 +16,7 @@ import {
   type SeoListing,
 } from "./marketplace";
 import type { Company } from "./companies";
-import { coverImage, type Residence } from "./residences";
+import { coverImage, isUnavailable, residenceHeading, residenceMetaDescription, type Residence } from "./residences";
 
 /** Canonical production origin (Kenya / primary market). */
 export const SITE_URL = "https://estateedit.org";
@@ -286,9 +286,10 @@ const LISTING_CONDITION: Record<string, string> = {
  * Product schema for a user-posted marketplace listing.
  *
  * Only facts the row actually carries are emitted:
- *   - `availability` is InStock because the page is only reachable while
- *     `status = 'active'` (sold/withdrawn rows 404) — that IS what the
- *     application knows.
+ *   - `availability` is InStock for an active listing and SoldOut once the
+ *     seller marks it sold (the page stays live; withdrawn listings do not).
+ *   - vehicles are typed Product + Car; no vehicle specs are added that the
+ *     seller did not write.
  *   - `seller` is the real seller (a Person when they gave a name), not the
  *     platform: Estate Edit is the marketplace, the seller owns the item.
  *   - no rating/review block: there are no genuine reviews to represent.
@@ -297,6 +298,7 @@ const LISTING_CONDITION: Record<string, string> = {
  */
 export function listingJsonLd(
   listing: SeoListing & { seller?: string | null; created_at?: string | null },
+  sold = false,
 ) {
   const origin = listing.currency === "USD" ? US_SITE_URL : SITE_URL;
   const url = `${origin}/marketplace/${listing.slug}`;
@@ -306,7 +308,7 @@ export function listingJsonLd(
 
   return {
     "@context": "https://schema.org",
-    "@type": "Product",
+    "@type": listing.category === "vehicles" ? ["Product", "Car"] : "Product",
     "@id": `${url}#product`,
     // The product's NAME, not the page's title: Google's merchant-listing spec
     // wants the thing itself here. The location it is offered in belongs in
@@ -315,7 +317,7 @@ export function listingJsonLd(
     name: listing.title.replace(/\s+/g, " ").trim(),
     // The seller's own words when they wrote any; otherwise the derived
     // description, so the field is never empty.
-    description: listing.description?.trim() || listingMetaDescription(listing),
+    description: listing.description?.trim() || listingMetaDescription(listing, sold),
     url,
     ...(listing.primary_image_url ? { image: [listing.primary_image_url] } : {}),
     ...(category ? { category: category.label } : {}),
@@ -328,9 +330,7 @@ export function listingJsonLd(
       price: Number(listing.price),
       priceCurrency: listing.currency || "KES",
       priceValidUntil: oneYearFromNow(),
-      // The listing page 404s unless status = 'active', so a rendered page
-      // genuinely means "still offered".
-      availability: "https://schema.org/InStock",
+      availability: sold ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
       ...(place
         ? {
             availableAtOrFrom: {
@@ -403,36 +403,48 @@ export function companyJsonLd(company: Company) {
 }
 
 /**
- * RealEstateListing with its Offer. The seller is the listing company, or The
- * Estate Edit when it lists directly; only facts the row carries are emitted
- * (no fabricated ratings or addresses). The Offer's `itemOffered` describes the
- * home itself; rentals are a LeaseOut priced per month.
+ * RealEstateListing for a residence. Only facts the data carries are emitted:
+ *   - one Offer per way it is offered: Sell, LeaseOut, or both ("for sale or
+ *     to let"). A price is attached only to the offer it belongs to (the sale
+ *     price, or the monthly rent); an unpriced offer stays unpriced.
+ *   - sold or let homes stay listed with availability SoldOut.
+ *   - the developer is linked by its profile URL; no ratings, no reviews.
  */
-export function residenceJsonLd(residence: Residence, listedBy?: Company) {
+export function residenceJsonLd(residence: Residence, listedBy?: Company, developer?: Company) {
   const url = `${SITE_URL}/residences/${residence.slug}`;
+  const cover = coverImage(residence);
   const image = residence.images?.length
     ? residence.images.map((i) => `${SITE_URL}${i.url}`)
-    : coverImage(residence);
-  const rental = residence.status === "For rent";
+    : cover
+      ? [`${SITE_URL}${cover}`]
+      : undefined;
   const homeType = residence.propertyType === "Apartment" || residence.propertyType === "Penthouse" ? "Apartment" : "House";
+  const description = residenceMetaDescription(residence);
+  const org = (c: Company) => ({ "@type": "Organization", "@id": `${SITE_URL}/developers/${c.slug}#organization`, name: c.name, url: `${SITE_URL}/developers/${c.slug}` });
+  const seller = listedBy ? org(listedBy) : { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: siteConfig.name, url: SITE_URL };
+
+  const rentOnly = residence.status === "For rent" || residence.status === "Let";
+  const functions: ("Sell" | "LeaseOut")[] = rentOnly ? ["LeaseOut"] : residence.alsoToLet ? ["Sell", "LeaseOut"] : ["Sell"];
+  const availability = isUnavailable(residence) ? "https://schema.org/SoldOut" : "https://schema.org/InStock";
+  // `priceKes` is the monthly rent for a rental, the sale price otherwise.
+  const priced = (fn: "Sell" | "LeaseOut") => residence.priceKes !== undefined && (fn === "LeaseOut") === rentOnly;
+
   return {
     "@context": "https://schema.org",
     "@type": "RealEstateListing",
     "@id": `${url}#listing`,
-    name: residence.name,
+    name: residenceHeading(residence),
     url,
     datePosted: residence.dateListed,
-    ...(residence.seo || residence.description
-      ? { description: residence.seo?.description ?? residence.description }
-      : {}),
+    description,
     ...(image ? { image } : {}),
-    contentLocation: { "@type": "Place", name: `${residence.area}, Nairobi, Kenya` },
+    ...(developer ? { mentions: org(developer) } : {}),
     ...(residence.tour
       ? {
           subjectOf: {
             "@type": "VideoObject",
             name: `${residence.name}: video tour`,
-            description: residence.seo?.description ?? residence.name,
+            description,
             thumbnailUrl: `${SITE_URL}${residence.tour.poster}`,
             uploadDate: residence.tour.uploadDate,
             duration: residence.tour.duration,
@@ -441,40 +453,36 @@ export function residenceJsonLd(residence: Residence, listedBy?: Company) {
           },
         }
       : {}),
-    offers: {
+    offers: functions.map((fn) => ({
       "@type": "Offer",
-      ...(residence.priceKes !== undefined ? { price: residence.priceKes, priceCurrency: "KES" } : {}),
-      ...(rental && residence.priceKes !== undefined
-        ? {
-            businessFunction: "https://purl.org/goodrelations/v1#LeaseOut",
-            priceSpecification: {
-              "@type": "UnitPriceSpecification",
+      url,
+      businessFunction: `http://purl.org/goodrelations/v1#${fn}`,
+      availability,
+      ...(priced(fn)
+        ? fn === "LeaseOut"
+          ? {
               price: residence.priceKes,
               priceCurrency: "KES",
-              unitCode: "MON",
-            },
-          }
+              priceSpecification: { "@type": "UnitPriceSpecification", price: residence.priceKes, priceCurrency: "KES", unitCode: "MON" },
+            }
+          : { price: residence.priceKes, priceCurrency: "KES" }
         : {}),
-      availability:
-        residence.status === "Sold" ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
-      seller: listedBy
-        ? { "@id": `${SITE_URL}/developers/${listedBy.slug}#organization`, name: listedBy.name }
-        : { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: siteConfig.name },
+      seller,
       itemOffered: {
         "@type": homeType,
         name: residence.name,
-        numberOfRooms: residence.bedrooms,
+        numberOfBedrooms: residence.bedrooms,
         ...(residence.bathrooms !== undefined ? { numberOfBathroomsTotal: residence.bathrooms } : {}),
         ...(residence.floorAreaSqft
           ? { floorSize: { "@type": "QuantitativeValue", value: residence.floorAreaSqft, unitCode: "FTK" } }
           : {}),
         address: {
           "@type": "PostalAddress",
-          streetAddress: residence.area,
-          addressLocality: "Nairobi",
+          addressLocality: residence.area,
+          addressRegion: "Nairobi",
           addressCountry: "KE",
         },
       },
-    },
+    })),
   };
 }

@@ -163,7 +163,8 @@ const PLACES: { area: string; city: string; aliases?: string[] }[] = [
   { area: "Roysambu", city: "Nairobi" },
   { area: "Ruaka", city: "Nairobi" },
   { area: "Kikuyu", city: "Nairobi" },
-  { area: "Ongata Rongai", city: "Nairobi", aliases: ["rongai"] },
+  // Ongata Rongai, Kitengela and Ngong are in Kajiado County, not Nairobi.
+  { area: "Ongata Rongai", city: "Kajiado", aliases: ["rongai"] },
   { area: "Syokimau", city: "Nairobi" },
   { area: "Nairobi CBD", city: "Nairobi" },
   // Towns / cities
@@ -318,12 +319,12 @@ const TITLE_BUDGET = 65;
  * not at the cost of truncating the place out of a local search result — and
  * the brand is already in the description, the OG tags and the breadcrumb.
  */
-export function withBrand(title: string, brand = "Estate Edit"): string {
+export function withBrand(title: string, brand = "The Estate Edit"): string {
   const full = `${title} | ${brand}`;
   return full.length <= TITLE_BUDGET + 5 ? full : title;
 }
 
-const DESCRIPTION_BUDGET = 158;
+const DESCRIPTION_BUDGET = 155;
 
 function words(text: string): string[] {
   return text.toLowerCase().match(/[a-z0-9/]+/g) ?? [];
@@ -371,30 +372,31 @@ function descriptionSnippet(
 }
 
 /**
- * Unique meta description per listing: what it is, where it is, what it costs,
- * one real detail in the seller's own words, and a clear next step.
+ * Unique meta description per listing, at most 155 characters: what it is,
+ * where, the price in KES, the seller's own concrete detail, and the next step.
  *
- * Assembled longest-first and trimmed to fit rather than written long and
- * clamped: a description Google cuts mid-sentence loses its call to action,
- * which is the part that earns the click. When something has to go, the
- * seller's concrete detail outranks the generic invitation.
+ * The call to action is never dropped (it is what earns the tap); when space
+ * runs out the seller's detail is shortened at a word boundary, or left out if
+ * too little of it would survive. A sold listing says so and points to similar
+ * items instead.
  */
-export function listingMetaDescription(listing: SeoListing): string {
+export function listingMetaDescription(listing: SeoListing, sold = false): string {
   const title = listing.title.replace(/\s+/g, " ").trim();
   const place = listingPlaceLabel(listing);
   const price = formatListingPrice(listing.price, listing.currency);
 
-  const lead = `${title} for sale in ${place}: ${price}.`;
-  const detail = descriptionSnippet(listing.description, title);
-  const cta = "Photos and seller contact on The Estate Edit Marketplace.";
+  const lead = sold ? `${title}, ${place}: sold for ${price}.` : `${title} for sale in ${place}: ${price}.`;
+  const cta = sold ? "See similar items on The Estate Edit." : "WhatsApp the seller.";
+  const snippet = descriptionSnippet(listing.description, title);
 
-  const full = [lead, detail && `${detail}.`, cta].filter(Boolean).join(" ");
-  if (full.length <= DESCRIPTION_BUDGET) return full;
-
-  const withoutCta = [lead, detail && `${detail}.`].filter(Boolean).join(" ");
-  if (withoutCta.length <= DESCRIPTION_BUDGET) return withoutCta;
-
-  return `${lead} ${cta}`.length <= DESCRIPTION_BUDGET ? `${lead} ${cta}` : lead;
+  // Room for the detail plus its closing "." or "…" and the two joining spaces.
+  const room = DESCRIPTION_BUDGET - lead.length - cta.length - 3;
+  let detail = snippet ? `${snippet}.` : "";
+  if (snippet.length > room) {
+    const cut = snippet.slice(0, room).replace(/\s+\S*$/, "");
+    detail = cut.length >= 20 ? `${cut}…` : "";
+  }
+  return [lead, detail, cta].filter(Boolean).join(" ");
 }
 
 /**

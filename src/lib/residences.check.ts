@@ -24,6 +24,10 @@ import {
   sortResidences,
   getResidences,
   validateListings,
+  getResidence,
+  residenceHeading,
+  residenceMetaDescription,
+  residenceSeoTitle,
   type Residence,
   type ResidenceQuery,
 } from "./residences.ts";
@@ -44,6 +48,26 @@ assert.ok(!JSON.stringify(getResidences()).toLowerCase().includes("autism"), "ba
 }
 assert.equal(formatPrice({ priceKes: 100_000, status: "For rent" }), "KES 100,000 / month", "rent shows per month");
 assert.equal(listingTag({ status: "For rent", furnished: true }), "For rent · Furnished");
+
+// Search copy is generated from the data: what, key spec, offer, place.
+{
+  const kings = getResidence("kings-apollo-tower-kileleshwa-3-bedroom-dsq")!;
+  const fourways = getResidence("fourways-junction-2-bedroom-kiambu-road")!;
+  assert.equal(residenceHeading(kings), "3 Bedroom Apartment with DSQ for Sale or to Let, Kileleshwa");
+  assert.equal(residenceHeading(fourways), "Furnished 2 Bedroom Apartment to Let, Kiambu Road");
+  assert.equal(residenceSeoTitle(fourways), "Furnished 2 Bedroom Apartment to Let, Kiambu Road | The Estate Edit");
+  for (const r of getResidences()) {
+    assert.ok(residenceSeoTitle(r).length <= 70, `title too long: ${residenceSeoTitle(r)}`);
+    const d = residenceMetaDescription(r);
+    assert.ok(d.length <= 155, `meta too long (${d.length}): ${d}`);
+    assert.ok(/book a viewing\.$/i.test(d), `meta ends with a call to action: ${d}`);
+  }
+  assert.ok(residenceMetaDescription(kings).includes("Price on request"), "no invented price");
+  assert.ok(residenceMetaDescription(fourways).includes("KES 110,000 / month"));
+  const let_ = { ...fourways, status: "Let" } as Residence;
+  assert.equal(residenceHeading(let_), "Furnished 2 Bedroom Apartment, Let, Kiambu Road");
+  assert.ok(residenceMetaDescription(let_).includes("now let"), "a let home says so");
+}
 
 // Fixtures: the retired sample listings, remapped onto the real companies.
 const residences: Residence[] = [

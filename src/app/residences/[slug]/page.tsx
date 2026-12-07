@@ -23,11 +23,16 @@ import {
   formatSpecs,
   getResidence,
   getResidences,
+  isUnavailable,
   listingTag,
+  residenceHeading,
+  residenceImageAlt,
+  residenceMetaDescription,
+  residenceSeoTitle,
   sortResidences,
   type Residence,
 } from "@/lib/residences";
-import { SITE_URL, breadcrumbJsonLd, buildOpenGraph, clampDescription, clampTitle, residenceJsonLd } from "@/lib/seo";
+import { SITE_URL, breadcrumbJsonLd, buildOpenGraph, residenceJsonLd } from "@/lib/seo";
 
 export const dynamicParams = false;
 
@@ -35,31 +40,26 @@ export function generateStaticParams() {
   return getResidences().map((r) => ({ slug: r.slug }));
 }
 
-function metaDescription(r: Residence, listedBy?: Company): string {
-  return clampDescription(
-    r.seo?.description ??
-      r.description ??
-      `${r.propertyType} ${r.status === "For rent" ? "to rent" : "for sale"} in ${r.area}, Nairobi: ${formatSpecs(r)}. ${formatPrice(r)}.${listedBy ? ` Listed by ${listedBy.name}.` : ""}`,
-  );
-}
-
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const r = getResidence((await params).slug);
   if (!r) return {};
   const path = `/residences/${r.slug}`;
-  const title = r.seo?.title ?? clampTitle(`${r.name}, ${r.area}`);
-  const description = metaDescription(r, r.listedBy ? getCompany(r.listedBy) : undefined);
-  const cover = r.tour ? { url: r.tour.ogImage, alt: r.name } : r.images?.[0];
+  const title = residenceSeoTitle(r);
+  const description = residenceMetaDescription(r);
+  // Generated 1200x630 card (photo + price + area); `v` busts link-preview caches when price or status changes.
+  const image = {
+    url: `${SITE_URL}/og/residence/${r.slug}?v=${r.priceKes ?? "por"}-${r.status.replace(/\s+/g, "")}`,
+    width: 1200,
+    height: 630,
+    alt: residenceImageAlt(r),
+  };
   return {
-    title,
+    // `absolute`: the generated title already ends with the brand when it fits.
+    title: { absolute: title },
     description,
     alternates: { canonical: `${SITE_URL}${path}` },
-    openGraph: buildOpenGraph({
-      title,
-      description,
-      path,
-      ...(cover ? { images: [{ url: `${SITE_URL}${cover.url}`, alt: cover.alt }] } : {}),
-    }),
+    openGraph: buildOpenGraph({ title, description, path, images: [image] }),
+    twitter: { card: "summary_large_image", title, description, images: [image.url] },
   };
 }
 
@@ -75,7 +75,7 @@ function Media({ residence: r }: { residence: Residence }) {
   return (
     <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-navy-deep">
       {still ? (
-        <Image src={still} alt={r.name} fill priority sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
+        <Image src={still} alt={residenceImageAlt(r)} fill priority sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
       ) : (
         <MediaPlaceholder />
       )}
@@ -85,6 +85,23 @@ function Media({ residence: r }: { residence: Residence }) {
 
 /** Call the office (the viewing line) or send the contact form pre-filled with this listing. */
 function Ctas({ residence: r, dark = false }: { residence: Residence; dark?: boolean }) {
+  if (isUnavailable(r)) {
+    return (
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <Button asChild size="lg" className={cn("h-13 px-7 text-base", dark ? "bg-gold text-navy hover:bg-gold-soft" : "bg-navy text-white hover:bg-navy-soft")}>
+          <Link href="/residences">See available homes</Link>
+        </Button>
+        <Button
+          asChild
+          size="lg"
+          variant="outline"
+          className={cn("h-13 px-7 text-base", dark ? "border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white" : "border-navy/30 text-navy hover:bg-navy/5")}
+        >
+          <Link href={enquireHref(r)}>Ask about similar homes</Link>
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
       <Button
@@ -187,6 +204,8 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
   const others = sortResidences(getResidences().filter((o) => o.slug !== r.slug), "newest");
   const fromCompany = listedBy ? others.filter((o) => o.listedBy === r.listedBy).slice(0, 3) : [];
   const inArea = others.filter((o) => o.area === r.area && !fromCompany.includes(o)).slice(0, 3);
+  // Every residence links on to similar homes, even when nothing shares its company or area.
+  const elsewhere = fromCompany.length || inArea.length ? [] : others.filter((o) => !isUnavailable(o)).slice(0, 3);
 
   const facts = [
     ["Type", r.furnishing ? `${r.propertyType}, ${r.furnishing.toLowerCase()}` : r.furnished ? `${r.propertyType}, fully furnished` : r.propertyType],
@@ -207,7 +226,7 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
 
   return (
     <main className="flex-1">
-      <JsonLd data={residenceJsonLd(r, listedBy)} />
+      <JsonLd data={residenceJsonLd(r, listedBy, developer)} />
       <JsonLd
         data={breadcrumbJsonLd([
           { name: "Home", path: "/" },
@@ -219,14 +238,20 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
 
       <PageHero
         eyebrow={rental ? [listingTag(r), r.area].join(" · ") : `${r.area} · ${r.propertyType}`}
-        title={r.headline ?? r.name}
-        subtitle={r.intro ?? formatSpecs(r)}
+        title={residenceHeading(r)}
+        subtitle={r.headline ?? formatSpecs(r)}
         crumbs={[
           { label: "Residences", href: "/residences" },
           { label: r.area, href: areaHref(r.area) },
           { label: r.name },
         ]}
       >
+        {isUnavailable(r) && (
+          <p role="status" className="mt-6 inline-flex rounded-full bg-crimson px-4 py-1.5 text-sm font-semibold uppercase tracking-widest text-white">
+            This home has been {r.status === "Let" ? "let" : "sold"}
+          </p>
+        )}
+        {r.intro && <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/70 text-pretty sm:text-lg">{r.intro}</p>}
         {r.valueLine ? (
           <div className="mt-6 max-w-2xl space-y-1.5 text-sm leading-relaxed text-white/75 sm:text-base">
             <p>
@@ -370,6 +395,7 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
 
       {listedBy && <MoreSection title={`More from ${listedBy.name}`} items={fromCompany} />}
       <MoreSection title={`More in ${r.area}`} items={inArea} />
+      <MoreSection title="Similar homes on The Estate Edit" items={elsewhere} />
     </main>
   );
 }

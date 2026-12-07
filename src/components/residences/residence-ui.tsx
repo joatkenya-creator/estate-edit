@@ -85,6 +85,7 @@ const statusStyles: Record<ResidenceStatus, string> = {
   "New listing": "bg-gold text-navy",
   "Under offer": "bg-navy text-white ring-1 ring-white/30",
   Sold: "bg-crimson text-white",
+  Let: "bg-crimson text-white",
 };
 
 /** `label` overrides the text (e.g. "For rent · Furnished"); `status` still picks the colour. */

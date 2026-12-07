@@ -107,7 +107,25 @@ const meta = listingMetaDescription(bed);
 assert.ok(meta.includes("Ngong Road, Nairobi"));
 assert.ok(meta.includes("KES 30,000"), "price is rendered in the listing's own currency");
 assert.ok(meta.includes("Size 200cm by 152cm"), "a real detail from the seller, not a template");
-assert.ok(meta.length <= 158, `meta description must fit the SERP, got ${meta.length}`);
+assert.ok(meta.length <= 155, `meta description must fit the SERP, got ${meta.length}`);
+assert.ok(meta.endsWith("WhatsApp the seller."), "the call to action always survives");
+
+// A long seller detail is shortened, never the call to action.
+const laptop = {
+  ...bed,
+  title: "Hp Elitebook 840 G8",
+  location: "Ongata Rongai",
+  price: 48000,
+  description: "Refurbished Hp Elitebook 840 G8 Core i5 16gb ram | 256gb ssd 11th Gen",
+};
+const laptopMeta = listingMetaDescription(laptop);
+assert.ok(laptopMeta.length <= 155, `got ${laptopMeta.length}: ${laptopMeta}`);
+assert.ok(laptopMeta.endsWith("WhatsApp the seller."), laptopMeta);
+assert.ok(laptopMeta.includes("Core i5"), "the spec the buyer searches for survives");
+assert.equal(resolvePlace("Ongata Rongai")?.label, "Ongata Rongai, Kajiado", "Rongai is in Kajiado County");
+
+// Sold: says so, points to similar items.
+assert.ok(listingMetaDescription(bed, true).includes("sold for KES 30,000"));
 
 // Mangled seller copy ("size(hight 80cm) leght 180cm) with 6 dining chairs)")
 // must not leak a broken fragment into the SERP.
@@ -117,7 +135,7 @@ const mangled = listingMetaDescription({
   description: "Table size(hight 80cm) leght 180cm) dept 100cm) with 6 dining chairs) finishing natural clear fanish",
 });
 assert.ok(!mangled.includes("("), "an unclosed bracket must never reach the description");
-assert.ok(mangled.length <= 158);
+assert.ok(mangled.length <= 155);
 
 // A description that only restates the title adds nothing — skip it rather
 // than say the same thing twice in 160 characters.

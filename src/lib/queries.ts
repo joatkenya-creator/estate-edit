@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getRegion } from "@/lib/region.server";
 import { type Region, regionCurrency } from "@/lib/region";
 import {
@@ -565,6 +566,36 @@ export const getListingBySlug = unstable_cache(
   // Tagged so a seller's edit shows up at once instead of waiting out the 60s
   // window (see revalidateListings in app/actions/listings.ts).
   { revalidate: 60, tags: ["listings"] },
+);
+
+/** A sold listing: what a sold page shows. No seller name or phone, by design. */
+export type SoldListing = Pick<
+  ListingDetail,
+  "id" | "slug" | "title" | "description" | "price" | "currency" | "category" | "condition" | "location" | "primary_image_url" | "created_at"
+>;
+
+/**
+ * A listing whose seller marked it sold. The page stays live (SoldOut, a Sold
+ * banner, similar items) so the URL keeps whatever ranking it earned. RLS hides
+ * non-active rows from the anon client, so this read uses the service role,
+ * server-side only, and selects nothing about the seller.
+ */
+export const getSoldListingBySlug = unstable_cache(
+  async (slug: string): Promise<SoldListing | null> => {
+    try {
+      const { data } = await createAdminClient()
+        .from("user_listings")
+        .select("id, slug, title, description, price, currency, category, condition, location, primary_image_url, created_at")
+        .eq("slug", slug)
+        .eq("status", "sold")
+        .maybeSingle();
+      return (data as SoldListing | null) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  ["sold-listing-by-slug"],
+  { revalidate: 300, tags: ["listings"] },
 );
 
 /** A listing's gallery photo URLs in order (the first is also `primary_image_url`). */

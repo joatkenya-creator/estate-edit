@@ -8,7 +8,7 @@ import { TourVideo } from "@/components/residences/tour-video";
 import { ResidenceBrowser } from "@/components/residences/residence-browser";
 import { FeaturedResidenceCard } from "@/components/residences/residence-card";
 import { filmCompany, getFeaturedResidences, getResidences, videoTours } from "@/lib/residences";
-import { OG_IMAGE, SITE_URL, breadcrumbJsonLd, buildOpenGraph } from "@/lib/seo";
+import { OG_IMAGE, SITE_URL, breadcrumbJsonLd, buildOpenGraph, itemListJsonLd } from "@/lib/seo";
 
 const PATH = "/residences";
 // The root layout's template appends " · The Estate Edit".
@@ -51,10 +51,10 @@ export default function ResidencesPage() {
       <JsonLd
         data={breadcrumbJsonLd([
           { name: "Home", path: "/" },
-          { name: "Residences", path: PATH },
-          { name: "Nairobi" },
+          { name: "Residences" },
         ])}
       />
+      <JsonLd data={itemListJsonLd("Residences in Nairobi", residences.map((r) => `/residences/${r.slug}`))} />
 
       {/* 1. Hero — PageHero's treatment, split into two columns for the video. */}
       <section className="relative isolate overflow-hidden gradient-navy">
@@ -69,11 +69,7 @@ export default function ResidencesPage() {
                 Home
               </Link>
               <ChevronRight className="size-3.5" aria-hidden="true" />
-              <Link href={PATH} className="transition-colors hover:text-gold">
-                Residences
-              </Link>
-              <ChevronRight className="size-3.5" aria-hidden="true" />
-              <span className="text-white/80">Nairobi</span>
+              <span className="text-white/80">Residences</span>
             </nav>
 
             <p className="eyebrow mb-5">Luxury Residences</p>

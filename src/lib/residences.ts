@@ -10,8 +10,8 @@
  */
 import { getCompanies, getCompany, type Company } from "./companies.ts";
 
-export type ResidenceStatus = "For sale" | "For rent" | "New listing" | "Under offer" | "Sold";
-export const RESIDENCE_STATUSES: ResidenceStatus[] = ["For sale", "For rent", "New listing", "Under offer", "Sold"];
+export type ResidenceStatus = "For sale" | "For rent" | "New listing" | "Under offer" | "Sold" | "Let";
+export const RESIDENCE_STATUSES: ResidenceStatus[] = ["For sale", "For rent", "New listing", "Under offer", "Sold", "Let"];
 
 export type PropertyType = "House" | "Villa" | "Townhouse" | "Apartment" | "Penthouse" | "BnB";
 export const PROPERTY_TYPES: PropertyType[] = ["House", "Villa", "Townhouse", "Apartment", "Penthouse", "BnB"];
@@ -70,8 +70,10 @@ export interface Residence {
   whatsapp?: boolean;
   /** Rentals: lease terms shown in the key facts. */
   lease?: { term: string; includes: string[]; powerBackup?: string };
-  /** Overrides for the generated <title> (before the site suffix) and meta description. */
-  seo?: { title: string; description: string };
+  /** Short selling point that goes into the title and H1 after the type, e.g. "with DSQ". */
+  keySpec?: string;
+  /** 2-3 short facts for the meta description and share copy. Falls back to `includedHighlights`. */
+  highlights?: string[];
   /** Detail-page copy: a headline and intro for the hero, then free sections. */
   headline?: string;
   intro?: string;
@@ -132,11 +134,6 @@ const residences: Residence[] = [
       includes: ["90 Mbps fibre internet", "Service charge (HOA)", "Water"],
       powerBackup: "Covers lights and internet",
     },
-    seo: {
-      title: "Furnished 2-Bedroom Apartment for Rent, Kiambu Road (Fourways Junction)",
-      description:
-        "Fully furnished 2-bed, 2-bath near UN Gigiri & top international schools. KSh 110,000/month (negotiable) incl. fibre, water & service charge. Veteran-owned.",
-    },
     headline: "A furnished two-bedroom made for the expat year in Nairobi",
     intro:
       "A calm, fully furnished two-bedroom in Fourways Junction, a secure gated estate off Kiambu Road. Bring a suitcase and move in: fibre internet, water and service charge are already in the rent, and backup power keeps the lights and Wi-Fi on.",
@@ -175,9 +172,10 @@ const residences: Residence[] = [
       text: "fully furnished 2 bed, 2 bath · 90 Mbps fibre · water · service charge · backup power · 24/7 gated security.",
       note: "No agent games, no expat markup.",
     },
+    highlights: ["fibre, water & service charge included", "2 bathrooms", "near UN Gigiri"],
     includedHighlights: ["Fully furnished", "90 Mbps fibre", "Water", "Service charge", "Backup power", "24/7 security"],
     images: [
-      { url: `${FJ}/living-room.webp`, alt: "Furnished living room with sofas, coffee tables, a smart flat-screen TV on a wall unit and two large windows" },
+      { url: `${FJ}/living-room.jpg`, alt: "Furnished living room with sofas, coffee tables, a smart flat-screen TV on a wall unit and two large windows" },
       { url: `${FJ}/living-dining.webp`, alt: "Living area with a dining table and chairs by the front door, sofas and an armchair around a rug" },
       { url: `${FJ}/living-room-2.webp`, alt: "Living room seen from the dining table: armchair, sofas, TV unit and full-height windows with the balcony door" },
       { url: `${FJ}/living-room-3.webp`, alt: "Living room sofas and coffee tables under two curtained windows" },
@@ -205,6 +203,8 @@ const residences: Residence[] = [
     bedrooms: 3,
     status: "For sale",
     alsoToLet: true,
+    keySpec: "with DSQ",
+    highlights: ["Whole-building backup power", "2 parking spots", "sauna and residents' theatre"],
     furnishing: "Furnished & unfurnished options",
     developer: "kings-developers",
     featured: true,
@@ -220,11 +220,6 @@ const residences: Residence[] = [
       youtubeId: "Dnf2vgW3be4",
       duration: "PT8M2S",
       uploadDate: "2026-11-25",
-    },
-    seo: {
-      title: "Kings Apollo Tower, Kileleshwa: 3-Bedroom + DSQ for Sale or to Let",
-      description:
-        "Full video tour of a 3-bed + DSQ on the 12th floor of Kings Apollo, Kileleshwa: whole-building backup power, 2 parking spots, sauna, theatre. Sale or let.",
     },
     headline: "Three bedrooms, a view from every room, and the power stays on",
     intro:
@@ -342,7 +337,7 @@ export function residencesForCompany(companySlug: string, items: Residence[] = r
   return {
     listed: items.filter((r) => r.listedBy === companySlug),
     developed: items.filter((r) => r.developer === companySlug),
-    active: items.filter((r) => involves(r, companySlug) && r.status !== "Sold").length,
+    active: items.filter((r) => involves(r, companySlug) && !isUnavailable(r)).length,
   };
 }
 
@@ -550,6 +545,86 @@ export function companyOptions(items: Residence[], q: ResidenceQuery): Company[]
   return getCompanies()
     .filter((c) => c.slug === q.company || filterResidences(items, { ...q, company: c.slug }).length > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Search copy — titles, H1, meta description, alt text, all from the data     */
+/* -------------------------------------------------------------------------- */
+
+/** Sold or let: the page stays live, marked unavailable. */
+export function isUnavailable(r: Pick<Residence, "status">): boolean {
+  return r.status === "Sold" || r.status === "Let";
+}
+
+/** "for Sale or to Let", "to Let", "for Sale", "Sold", "Let" — the way a Kenyan buyer searches. */
+export function offerPhrase(r: Pick<Residence, "status" | "alsoToLet">): string {
+  if (r.status === "For rent") return "to Let";
+  if (r.status === "Sold" || r.status === "Let") return r.status;
+  return r.alsoToLet ? "for Sale or to Let" : "for Sale";
+}
+
+/** "Furnished 2 Bedroom Apartment", "3 Bedroom Apartment with DSQ". */
+export function homeNoun(r: Residence, withSpec = true): string {
+  return [r.furnished && "Furnished", `${r.bedrooms} Bedroom ${r.propertyType}`, withSpec && r.keySpec]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * H1 and the core of the <title>: what it is, the key spec, offer, place.
+ *   "3 Bedroom Apartment with DSQ for Sale or to Let, Kileleshwa"
+ * The marketing headline stays on the page as a subheading.
+ */
+export function residenceHeading(r: Residence, withSpec = true): string {
+  const offer = offerPhrase(r);
+  const joined = r.status === "Sold" || r.status === "Let" ? `${homeNoun(r, withSpec)}, ${offer}` : `${homeNoun(r, withSpec)} ${offer}`;
+  return `${joined}, ${r.area}`;
+}
+
+const BRAND = " | The Estate Edit";
+/** Google shows ~60 characters; the brand is only added while the whole title stays near that. */
+const TITLE_MAX = 70;
+
+/** <title>: keep the key spec before the brand, drop the brand before the place. */
+export function residenceSeoTitle(r: Residence): string {
+  const full = residenceHeading(r);
+  const short = residenceHeading(r, false);
+  const candidates = [full + BRAND, full, short + BRAND, short];
+  return candidates.find((c) => c.length <= TITLE_MAX) ?? short;
+}
+
+/** "on Kiambu Road", "in Kileleshwa". */
+function inArea(area: string): string {
+  return `${/\b(Road|Avenue|Drive)$/.test(area) ? "on" : "in"} ${area}, Nairobi`;
+}
+
+/** The facts used in meta and share copy: the listing's own highlights, never invented. */
+export function residenceFacts(r: Residence): string[] {
+  return r.highlights ?? r.includedHighlights ?? [r.bathrooms !== undefined && `${r.bathrooms} bathrooms`, r.sizeLabel].filter((x): x is string => Boolean(x));
+}
+
+/**
+ * Meta description, at most 155 characters: what and where, the price in KES
+ * (or "Price on request"), up to three facts, then the next step. Facts are
+ * dropped from the end until it fits; the price and the call to action never are.
+ */
+export function residenceMetaDescription(r: Residence): string {
+  const price = r.priceKes === undefined ? "Price on request" : `${formatPrice(r)}${r.priceNote ? `, ${r.priceNote}` : ""}`;
+  const lead = isUnavailable(r)
+    ? `${homeNoun(r, true)} ${inArea(r.area)}: now ${r.status.toLowerCase()}.`
+    : `${homeNoun(r, true)} ${offerPhrase(r).toLowerCase()} ${inArea(r.area)}. ${price}.`;
+  const cta = isUnavailable(r) ? "See similar homes on The Estate Edit." : r.tour ? "Watch the tour, book a viewing." : "Book a viewing.";
+  const facts = residenceFacts(r).slice(0, 3);
+  for (let n = facts.length; n >= 0; n--) {
+    const text = [lead, n ? `${facts.slice(0, n).join(", ").replace(/^./, (c) => c.toUpperCase())}.` : "", cta].filter(Boolean).join(" ");
+    if (text.length <= 155) return text;
+  }
+  return lead.length <= 155 ? lead : lead.slice(0, 154).replace(/\s+\S*$/, "") + "…";
+}
+
+/** Alt text for the cover photo, for cards where it has no other description. */
+export function residenceImageAlt(r: Residence): string {
+  return `${homeNoun(r, true)} ${offerPhrase(r).toLowerCase()} ${inArea(r.area)}: ${r.name}`;
 }
 
 /** "9 residences" / "1 residence". */

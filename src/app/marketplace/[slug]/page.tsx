@@ -7,7 +7,7 @@ import { StatePanel } from "@/components/states/states";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRegion } from "@/lib/region.server";
-import { getListingBySlug, getListingImages, getMarketplaceListings } from "@/lib/queries";
+import { getListingBySlug, getListingImages, getMarketplaceListings, getSoldListingBySlug } from "@/lib/queries";
 import { ListingCard } from "@/components/listings/listing-card";
 import { ListingContact } from "@/components/listings/listing-contact";
 import { ShareButtons } from "@/components/collection/share-buttons";
@@ -78,9 +78,14 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     };
   }
 
-  // --- Individual listing ---------------------------------------------------
-  const listing = await getListingBySlug(slug);
+  // --- Individual listing (active, or sold and kept live) -------------------
+  const active = await getListingBySlug(slug);
+  const listing = active ?? (await getSoldListingBySlug(slug));
+  // Withdrawn or unknown. The status stays 200 (loading.tsx starts the stream
+  // before this resolves); Next injects noindex, which is what keeps it out of
+  // the index. A true 404 would mean dropping the marketplace loading states.
   if (!listing) return { title: "Listing not found", robots: { index: false, follow: true } };
+  const sold = !active;
 
   const seo = listing as unknown as SeoListing;
   // The listing belongs to the market its price is denominated in, so its
@@ -88,7 +93,17 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   // request arrived on.
   const listingOrigin = siteUrlForRegion(listing.currency === "USD" ? "virginia" : "kenya");
   const title = listingSeoTitle(seo);
-  const description = clampDescription(listingMetaDescription(seo), 160);
+  const description = listingMetaDescription(seo, sold);
+  const price = formatListingPrice(listing.price, listing.currency);
+  const shareTitle = sold ? `${title}, Sold` : `${title}, ${price}`;
+  // Generated 1200x630 PNG: the seller's photo, title, price and place.
+  // `v` makes WhatsApp/Facebook re-fetch when the price or status changes.
+  const image = {
+    url: `${listingOrigin}/og/listing/${slug}?v=${listing.price}-${sold ? "sold" : "active"}`,
+    width: 1200,
+    height: 630,
+    alt: listingImageAlt(seo),
+  };
 
   return {
     // `absolute` so the layout's " · The Estate Edit" suffix can't push a
@@ -98,21 +113,14 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     description,
     alternates: { canonical: `${listingOrigin}/marketplace/${slug}` },
     openGraph: buildOpenGraph({
-      title: `${title}, ${formatListingPrice(listing.price, listing.currency)}`,
+      title: shareTitle,
       description,
       path: `/marketplace/${slug}`,
       type: "article",
       region: listing.currency === "USD" ? "virginia" : "kenya",
-      images: listing.primary_image_url
-        ? [{ url: listing.primary_image_url, width: 1200, height: 900, alt: listingImageAlt(seo) }]
-        : undefined,
+      images: [image],
     }),
-    twitter: {
-      card: "summary_large_image",
-      title: `${title}, ${formatListingPrice(listing.price, listing.currency)}`,
-      description,
-      ...(listing.primary_image_url ? { images: [listing.primary_image_url] } : {}),
-    },
+    twitter: { card: "summary_large_image", title: shareTitle, description, images: [image.url] },
   };
 }
 
@@ -135,8 +143,13 @@ export default async function MarketplaceSlugPage({ params }: { params: Params }
 /* -------------------------------------------------------------------------- */
 
 async function ListingDetail({ slug }: { slug: string }) {
-  const listing = await getListingBySlug(slug);
-  if (!listing) return <ListingGone slug={slug} />;
+  const active = await getListingBySlug(slug);
+  const soldRow = active ? null : await getSoldListingBySlug(slug);
+  if (!active && !soldRow) return <ListingGone slug={slug} />;
+  // A sold listing keeps its page: SoldOut markup, a Sold banner, no contact
+  // buttons, no seller details, and similar items that are still for sale.
+  const sold = !active;
+  const listing = (active ?? soldRow)!;
 
   // Counts every human page load, signed in or not. Two things make that work:
   // the write goes through the service-role client (RLS only lets a listing's
@@ -145,9 +158,9 @@ async function ListingDetail({ slug }: { slug: string }) {
   // Postgres (see increment_listing_views), so simultaneous viewers can't
   // overwrite each other's increment. Crawlers and link-preview bots are
   // filtered out in recordViewDebounced.
-  void recordViewDebounced(listing.id, async (incrementBy) => {
+  if (active) void recordViewDebounced(active.id, async (incrementBy) => {
     const { error } = await createAdminClient().rpc("increment_listing_views", {
-      p_listing_id: listing.id,
+      p_listing_id: active.id,
       p_increment: incrementBy,
     });
     // Loud, not silent: if supabase/listing-views.sql hasn't been run yet the
@@ -155,7 +168,7 @@ async function ListingDetail({ slug }: { slug: string }) {
     if (error) console.error("increment_listing_views failed:", error.message);
   });
 
-  const profile = listing.user_profiles;
+  const profile = active?.user_profiles ?? null;
   const category = categoryByValue(listing.category);
   const gallery = await getListingImages(listing.id);
 
@@ -178,15 +191,15 @@ async function ListingDetail({ slug }: { slug: string }) {
     category ? getMarketplaceListings(region, category.value, "") : Promise.resolve([]),
     getMarketplaceListings(region, "", ""),
   ]);
-  const isOwner = user?.id === listing.user_id;
+  const isOwner = Boolean(active && user?.id === active.user_id);
 
   // Virginia sellers are contacted by email (no phone shown); Kenya keeps phone
   // (WhatsApp / call). The seller's email lives in auth.users, not the profile.
   let sellerEmail: string | null = null;
-  if (isVa && !isOwner) {
+  if (active && isVa && !isOwner) {
     try {
       const admin = createAdminClient();
-      const { data: authUser } = await admin.auth.admin.getUserById(listing.user_id);
+      const { data: authUser } = await admin.auth.admin.getUserById(active.user_id);
       sellerEmail = authUser?.user?.email ?? null;
     } catch {
       sellerEmail = null;
@@ -248,7 +261,7 @@ async function ListingDetail({ slug }: { slug: string }) {
         year: "numeric",
       }),
     },
-    { label: "Availability", value: "Available, enquire with the seller" },
+    { label: "Availability", value: sold ? "Sold" : "Available, enquire with the seller" },
   ].filter(Boolean) as { label: string; value: string }[];
 
   // Related listings: same category first (the genuinely comparable ones),
@@ -258,7 +271,8 @@ async function ListingDetail({ slug }: { slug: string }) {
   const fill = allRows.filter(
     (l) => l.slug !== listing.slug && !sameCategory.some((s) => s.slug === l.slug),
   );
-  const related = [...sameCategory, ...fill].slice(0, 4);
+  // Sold pages lead with what is still for sale; four, or eight on a sold page.
+  const related = [...sameCategory, ...fill].slice(0, sold ? 8 : 4);
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-10 pt-24 sm:px-6 sm:pt-28">
@@ -267,7 +281,7 @@ async function ListingDetail({ slug }: { slug: string }) {
           ...seo,
           seller: profile?.full_name ?? null,
           created_at: listing.created_at,
-        })}
+        }, sold)}
       />
       <JsonLd data={breadcrumbJsonLd(crumbs, origin)} />
 
@@ -367,9 +381,11 @@ async function ListingDetail({ slug }: { slug: string }) {
                   <MapPin className="size-3" /> {place.label}
                 </span>
               )}
-              <span className="flex items-center gap-1">
-                <Eye className="size-3" /> {listing.views} views
-              </span>
+              {active && (
+                <span className="flex items-center gap-1">
+                  <Eye className="size-3" /> {active.views} views
+                </span>
+              )}
               <span className="flex items-center gap-1">
                 <Calendar className="size-3" />
                 {new Date(listing.created_at).toLocaleDateString("en-KE", {
@@ -387,8 +403,13 @@ async function ListingDetail({ slug }: { slug: string }) {
           <div className="rounded-xl border border-border bg-white p-6 shadow-sm">
             {/* The H1 states the product, the intent and the place — the same
                 sentence the title tag uses, so the page matches the SERP. */}
+            {sold && (
+              <p role="status" className="mb-3 inline-flex rounded-full bg-crimson px-3 py-1 text-xs font-semibold uppercase tracking-widest text-white">
+                Sold
+              </p>
+            )}
             <h1 className="font-display text-2xl leading-snug text-navy">{heading}</h1>
-            <p className="mt-3 font-display text-3xl font-semibold text-navy">{price}</p>
+            <p className={`mt-3 font-display text-3xl font-semibold ${sold ? "text-charcoal/50 line-through" : "text-navy"}`}>{price}</p>
             {place && (
               <p className="mt-1 text-sm text-charcoal/55">
                 <MapPin className="mr-1 inline size-3.5" />
@@ -396,7 +417,17 @@ async function ListingDetail({ slug }: { slug: string }) {
               </p>
             )}
 
-            {isOwner ? (
+            {sold ? (
+              <div className="mt-4 space-y-3 text-sm text-charcoal/70">
+                <p>This item has been sold. Similar items that are still for sale are listed below.</p>
+                <Link
+                  href={category ? `/marketplace/${category.slug}` : "/marketplace"}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-navy px-5 font-medium text-white hover:bg-navy-soft"
+                >
+                  {category ? `See ${category.noun.toLowerCase()} for sale` : "Browse the Marketplace"}
+                </Link>
+              </div>
+            ) : isOwner ? (
               <div className="mt-4 rounded-lg bg-stone p-3 text-center text-sm text-charcoal/60">
                 This is your listing.{" "}
                 <Link href="/account/listings" className="font-medium text-navy hover:underline">
@@ -454,7 +485,7 @@ async function ListingDetail({ slug }: { slug: string }) {
       {related.length > 0 && (
         <section className="mt-14">
           <h2 className="font-display text-xl text-navy">
-            {category ? `More ${category.noun.toLowerCase()} for sale` : "More on the Marketplace"}
+            {sold ? "Similar items still for sale" : category ? `More ${category.noun.toLowerCase()} for sale` : "More on the Marketplace"}
             {place?.slug ? ` near ${place.city}` : ""}
           </h2>
           <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -506,19 +537,23 @@ async function ListingDetail({ slug }: { slug: string }) {
  * the same category instead of a bare 404. (Metadata already noindexes it.)
  * Unknown slugs still get the real 404.
  */
-async function ListingGone({ slug }: { slug: string }) {
-  let category: string | null = null;
+/** The category of a listing its owner withdrew, or null if there is no such listing. */
+async function withdrawnCategory(slug: string): Promise<string | null> {
   try {
     const { data } = await createAdminClient()
       .from("user_listings")
-      .select("category, status")
+      .select("category")
       .eq("slug", slug)
-      .in("status", ["sold", "withdrawn"])
+      .eq("status", "withdrawn")
       .maybeSingle();
-    category = data?.category ?? null;
+    return data?.category ?? null;
   } catch {
-    category = null;
+    return null;
   }
+}
+
+async function ListingGone({ slug }: { slug: string }) {
+  const category = await withdrawnCategory(slug);
   if (!category) notFound();
   const cat = categoryByValue(category);
 
@@ -527,7 +562,7 @@ async function ListingGone({ slug }: { slug: string }) {
       <div className="px-5 pb-24 pt-36 sm:pt-44">
         <StatePanel
           eyebrow="No longer available"
-          title="This piece has been sold or removed by its owner."
+          title="This piece has been removed by its owner."
           primary={{
             label: "See similar pieces",
             href: cat ? `/marketplace/${cat.slug}` : "/marketplace",
