@@ -166,6 +166,8 @@ export type ListingSeoRow = {
   location: string | null;
   currency: string;
   updated_at: string;
+  /** Every photo, cover first, for the image sitemap. */
+  images: string[];
 };
 
 /**
@@ -184,7 +186,7 @@ export const getListingSeoIndex = unstable_cache(
       const supabase = createPublicClient();
       const { data, error } = await supabase
         .from("user_listings")
-        .select("slug, category, location, currency, updated_at")
+        .select("slug, category, location, currency, updated_at, primary_image_url, user_listing_images ( url, sort_order )")
         .eq("status", "active");
       if (error || !data?.length) return [];
       return data
@@ -195,6 +197,14 @@ export const getListingSeoIndex = unstable_cache(
           location: l.location ?? null,
           currency: l.currency ?? "KES",
           updated_at: l.updated_at ?? new Date().toISOString(),
+          images: [
+            ...new Set(
+              [
+                l.primary_image_url,
+                ...[...((l.user_listing_images as unknown as { url: string; sort_order: number | null }[] | null) ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map((i) => i.url),
+              ].filter((u): u is string => Boolean(u)),
+            ),
+          ],
         }));
     } catch {
       return [];

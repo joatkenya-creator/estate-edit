@@ -5,7 +5,7 @@ import { areaSlug } from "@/lib/region";
 import { regionContent, RESIDENCES_LIVE, DEVELOPMENTS_LIVE } from "@/lib/site";
 import { isRegion } from "@/lib/region";
 import { categoryByValue, cityOf, resolvePlace } from "@/lib/marketplace";
-import { getResidences } from "@/lib/residences";
+import { coverImage, getResidences, residenceMetaDescription } from "@/lib/residences";
 import { getCompanies } from "@/lib/companies";
 import { developmentHref, getDevelopments } from "@/lib/developments";
 
@@ -26,8 +26,28 @@ function languages(path: string) {
   };
 }
 
+/**
+ * Next's sitemap serializer writes image and video values into the XML as-is,
+ * so a URL with "&" (or a title with an apostrophe) breaks the whole file.
+ * Escape them here.
+ */
+function xml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+/** "PT8M2S" -> 482 (video sitemaps want whole seconds). */
+function isoDurationSeconds(iso: string): number | undefined {
+  const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : undefined;
+}
+
+/*
+ * <lastmod> is only given where we actually know when the page changed:
+ * listings (updated_at), category pages (their newest listing) and
+ * residences (lastUpdated). Marketing pages have no reliable date, so they get
+ * none; "now" on every fetch is a signal Google learns to ignore.
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
 
   // Static marketing/legal routes with hand-tuned priorities.
   const staticRoutes: { path: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"] }[] = [
@@ -56,7 +76,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticEntries: MetadataRoute.Sitemap = staticRoutes.flatMap((r) =>
     (["kenya", "virginia"] as const).map((region) => ({
       url: `${siteUrlForRegion(region)}${r.path}`,
-      lastModified: now,
       changeFrequency: r.changeFrequency,
       priority: r.priority,
       alternates: { languages: languages(r.path) },
@@ -72,11 +91,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // (USD) item's canonical under estateedit.org (and vice versa) produces a
   // domain/content mismatch that both Google and Ahrefs flag.
   //
-  // NOTE: we deliberately omit the `images` field. Next 16's sitemap serializer
-  // does NOT XML-escape `&` inside <image:loc>, and asset photos are Unsplash/
-  // Supabase URLs full of query-string ampersands — that produced invalid XML
-  // ("EntityRef: expecting ';'") and broke the whole sitemap. Image discovery
-  // is already covered by OG tags + Product JSON-LD.
+  // Image entries go through xml(): Next 16's serializer does not escape them.
   const assetRows = await getAllAssetSlugsWithMarket();
   // De-duped defensively: a stale/duplicate slug here would otherwise surface
   // as the same URL twice in one sitemap.
@@ -85,7 +100,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((a) => (seenAssets.has(a.slug) ? false : (seenAssets.add(a.slug), true)))
     .map(({ slug, market }) => ({
       url: `${siteUrlForRegion(isRegion(market) ? market : "kenya")}/collection/${slug}`,
-      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.7,
     }));
@@ -103,6 +117,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(l.updated_at),
       changeFrequency: "daily" as const,
       priority: 0.8,
+      ...(l.images.length ? { images: l.images.map(xml) } : {}),
     }));
 
   // Category and category+location browse pages — but ONLY the combinations a
@@ -177,7 +192,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const guideEntries: MetadataRoute.Sitemap = [
     {
       url: `${SITE_URL}/guides/buying-wooden-furniture-in-nairobi`,
-      lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.7,
     },
@@ -185,22 +199,45 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // Nairobi residences and the companies listing them — Kenya-only like the
   // guides (no Virginia counterpart).
+  const residences = getResidences();
+  const residenceUpdated = (r: (typeof residences)[number]) => new Date(r.lastUpdated ?? r.dateListed);
   const residenceEntries: MetadataRoute.Sitemap = !RESIDENCES_LIVE ? [] : [
-    ...["/residences", "/developers"].map((path) => ({
-      url: `${SITE_URL}${path}`,
-      lastModified: now,
+    {
+      url: `${SITE_URL}/residences`,
+      ...(residences.length
+        ? { lastModified: new Date(Math.max(...residences.map((r) => residenceUpdated(r).getTime()))) }
+        : {}),
       changeFrequency: "weekly" as const,
       priority: 0.8,
-    })),
-    ...getResidences().map((r) => ({
-      url: `${SITE_URL}/residences/${r.slug}`,
-      lastModified: new Date(r.dateListed),
-      changeFrequency: "weekly" as const,
-      priority: 0.7,
-    })),
+    },
+    { url: `${SITE_URL}/developers`, changeFrequency: "weekly" as const, priority: 0.6 },
+    ...residences.map((r) => {
+      const images = r.images?.length ? r.images.map((i) => i.url) : [coverImage(r)].filter((u): u is string => Boolean(u));
+      return {
+        url: `${SITE_URL}/residences/${r.slug}`,
+        lastModified: residenceUpdated(r),
+        changeFrequency: "weekly" as const,
+        priority: 0.8,
+        ...(images.length ? { images: images.map((u) => xml(`${SITE_URL}${u}`)) } : {}),
+        ...(r.tour
+          ? {
+              videos: [
+                {
+                  title: xml(`${r.name}: video tour`),
+                  description: xml(residenceMetaDescription(r)),
+                  thumbnail_loc: xml(`${SITE_URL}${r.tour.poster}`),
+                  player_loc: xml(`https://www.youtube.com/embed/${r.tour.youtubeId}`),
+                  ...(r.tour.fullVideoUrl ? { content_loc: xml(r.tour.fullVideoUrl) } : {}),
+                  ...(isoDurationSeconds(r.tour.duration) ? { duration: isoDurationSeconds(r.tour.duration) } : {}),
+                  publication_date: r.tour.uploadDate,
+                },
+              ],
+            }
+          : {}),
+      };
+    }),
     ...getCompanies().map((c) => ({
       url: `${SITE_URL}/developers/${c.slug}`,
-      lastModified: now,
       changeFrequency: "weekly" as const,
       priority: 0.6,
     })),
@@ -208,11 +245,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // New developments and their unit-type pages (Kenya-only).
   const developmentEntries: MetadataRoute.Sitemap = !DEVELOPMENTS_LIVE ? [] : [
-    { url: `${SITE_URL}/developments`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.8 },
+    { url: `${SITE_URL}/developments`, changeFrequency: "weekly" as const, priority: 0.8 },
     ...getDevelopments().flatMap((d) =>
       [developmentHref(d), ...d.unitTypes.map((u) => developmentHref(d, u))].map((path) => ({
         url: `${SITE_URL}${path}`,
-        lastModified: now,
         changeFrequency: "weekly" as const,
         priority: 0.8,
       })),
@@ -224,7 +260,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const areaEntries: MetadataRoute.Sitemap = (["kenya", "virginia"] as const).flatMap((region) =>
     regionContent[region].areasServed.map((area) => ({
       url: `${siteUrlForRegion(region)}/areas/${areaSlug(area)}`,
-      lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.6,
     })),

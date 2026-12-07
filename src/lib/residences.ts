@@ -59,6 +59,8 @@ export interface Residence {
   description?: string;
   /** ISO date, e.g. "2026-09-14". */
   dateListed: string;
+  /** ISO date of the last change to the listing; the sitemap's <lastmod>. Bump it when you edit one. */
+  lastUpdated?: string;
   /** Spotlighted on /residences; the first one also on /expat-services. */
   featured?: boolean;
   furnished?: boolean;
@@ -129,6 +131,7 @@ const residences: Residence[] = [
     furnished: true,
     featured: true,
     dateListed: "2026-11-17",
+    lastUpdated: "2026-12-07",
     lease: {
       term: "12-month lease",
       includes: ["90 Mbps fibre internet", "Service charge (HOA)", "Water"],
@@ -210,6 +213,7 @@ const residences: Residence[] = [
     featured: true,
     whatsapp: true,
     dateListed: "2026-11-25",
+    lastUpdated: "2026-12-07",
     imageUrl: `${KA}/poster-view.jpg`,
     tour: {
       teaserBase: `${KA}/teaser`,
@@ -296,6 +300,7 @@ export function validateListings(items: Residence[], companyList: Company[]): vo
       errors.push(`Residence "${r.slug}": developer "${r.developer}" is not a known company`);
     }
     if (Number.isNaN(Date.parse(r.dateListed))) errors.push(`Residence "${r.slug}": dateListed "${r.dateListed}" is not an ISO date`);
+    if (r.lastUpdated && Number.isNaN(Date.parse(r.lastUpdated))) errors.push(`Residence "${r.slug}": lastUpdated "${r.lastUpdated}" is not an ISO date`);
   }
   for (const c of companyList) {
     if (c.shortDescription.length > 160) errors.push(`Company "${c.slug}": shortDescription is over 160 characters`);
