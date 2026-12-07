@@ -251,3 +251,48 @@ Layout shift is already zero. The problems are **main-thread blocking** (four th
 | 20 | Alt text | ✅ residence cards. Header logo left as `alt=""` **on purpose**: it sits inside a link next to the visible wordmark, so alt text would be read twice. Not a defect. |
 | — | Marketplace meta descriptions | ✅ always end "WhatsApp the seller.", ≤155 chars, the seller's detail is shortened rather than dropped. Brand suffix now "The Estate Edit" (added only while the title stays ≤70 chars). |
 | — | Vehicles | ✅ typed `Product` + `Car` (no specs invented) |
+
+## 7. Phase 3 status (discovery channels) and launch checklist
+
+**Built:** sitemap with true `lastmod` (listings and residences only) plus image and video entries; Google Merchant feed at `/feeds/google-merchant.xml` (`?market=virginia` for the US mirror, in USD); IndexNow pings on listing edit, sale, withdrawal and M-Pesa activation, plus a 15-minute sweep for listings approved by the database's moderation job; WhatsApp, Book a viewing and tap-to-call on every listing, each firing a GA4 event; UTM-tagged share links.
+
+### Before deploying (in this order)
+1. Apply `supabase/migrations/20261207000001_electronics_category.sql` (adds the `electronics` category).
+2. Run `supabase/electronics-recategorise.sql` (moves the HP EliteBook and Samsung Galaxy A57 from "Other" to "Electronics"; undo is in the file).
+3. `wrangler secret put INDEXNOW_SECRET` (any long random string), and add the same value as the GitHub repository secret `INDEXNOW_SECRET`.
+4. Add "electronics" to the category options in the Payload CMS (`../estate-edit-cms`) if editors pick categories there.
+
+### After deploying
+**Google Search Console** (estateedit.org and us.estateedit.org as separate properties, or one Domain property):
+- [ ] Verify ownership (DNS TXT record on Cloudflare).
+- [ ] Submit `https://estateedit.org/sitemap.xml` (and the US one).
+- [ ] URL Inspection → Request indexing for each residence and each live marketplace item.
+- [ ] Run the Rich Results Test on one residence and one marketplace item.
+- [ ] Watch Pages, Merchant listings and Video reports for errors over the following weeks.
+
+**Bing Webmaster Tools:**
+- [ ] Import the site from Search Console (fastest), or verify via DNS.
+- [ ] Submit the sitemap. Confirm IndexNow shows submissions under "IndexNow" (key file `/4f6ecba33ff20bebc3ea01c061ef0eaa.txt`).
+- [ ] Trigger one manual sweep: Actions → "IndexNow sweep" → Run workflow.
+
+**Google Merchant Center** (free listings):
+- [ ] Create the account, verify and claim estateedit.org.
+- [ ] Set shipping and returns in account settings (for example "collection in person, Nairobi"); the feed does not carry these.
+- [ ] Add a scheduled feed: `https://estateedit.org/feeds/google-merchant.xml`, country Kenya, language English, currency KES, fetched daily.
+- [ ] Turn on free listings (Growth → Manage programs).
+- [ ] Check Diagnostics. Skipped items (no price or no image) are listed in the Worker logs and counted in the `X-Feed-Skipped` response header.
+
+### UTM conventions for shares
+Built by `shareUrl()` in `src/lib/utm.ts`; the first touch is kept in the `ee_utm` cookie and sent with leads.
+
+| Param | Values |
+|---|---|
+| `utm_source` | `whatsapp`, `facebook`, `instagram`, `tiktok`, `x`, `copy` |
+| `utm_medium` | `social` (organic posts and shares), `paid_social` (boosted posts, ads) |
+| `utm_campaign` | `listing_share` (share buttons), `marketing_kit` (posts made from Phase 5 copy) |
+| `utm_content` | the listing slug |
+
+Example: `https://estateedit.org/marketplace/hp-elitebook-840-g8-mwt7aeas?utm_source=tiktok&utm_medium=social&utm_campaign=marketing_kit&utm_content=hp-elitebook-840-g8-mwt7aeas`
+
+### GA4 events (G-T3WMR3MTQB)
+`listing_view`, `whatsapp_click`, `phone_click`, `viewing_click`, `enquiry_click`, `seller_contact` (any of the contact taps, with `method`), `listing_share` (with `method`). Each carries `listing_type`, `listing_slug`, `listing_title`, `location` and, where a price exists, `value` and `currency`. In GA4, mark `seller_contact` as a key event.
