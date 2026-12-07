@@ -21,6 +21,7 @@ export type MarketplaceEvent =
   | "enquiry_click"
   | "phone_click"
   | "whatsapp_click"
+  | "viewing_click"
   | "seller_contact"
   | "listing_share"
   | "marketplace_search"

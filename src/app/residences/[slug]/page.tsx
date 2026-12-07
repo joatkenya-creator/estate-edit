@@ -2,22 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { ArrowRight, Check, MessageCircle, Phone } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, Check } from "lucide-react";
 import { PageHero } from "@/components/site/page-hero";
 import { JsonLd } from "@/components/seo/json-ld";
 import { AssetGallery } from "@/components/collection/asset-gallery";
 import { VideoEmbed } from "@/components/residences/video-embed";
 import { TourVideo } from "@/components/residences/tour-video";
 import { ResidenceCard } from "@/components/residences/residence-card";
+import { ResidenceContact } from "@/components/residences/residence-contact";
+import { ShareButtons } from "@/components/collection/share-buttons";
 import { CompanyLogo, MediaPlaceholder, StatusBadge, VerifiedMark } from "@/components/residences/residence-ui";
 import { getCompany, type Company } from "@/lib/companies";
-import { DEVELOPMENTS_WHATSAPP, siteConfig } from "@/lib/site";
+import { siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import {
   areaHref,
   coverImage,
-  enquireHref,
   formatPrice,
   formatListedDate,
   formatSpecs,
@@ -83,75 +83,6 @@ function Media({ residence: r }: { residence: Residence }) {
   );
 }
 
-/** Call the office (the viewing line) or send the contact form pre-filled with this listing. */
-function Ctas({ residence: r, dark = false }: { residence: Residence; dark?: boolean }) {
-  if (isUnavailable(r)) {
-    return (
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <Button asChild size="lg" className={cn("h-13 px-7 text-base", dark ? "bg-gold text-navy hover:bg-gold-soft" : "bg-navy text-white hover:bg-navy-soft")}>
-          <Link href="/residences">See available homes</Link>
-        </Button>
-        <Button
-          asChild
-          size="lg"
-          variant="outline"
-          className={cn("h-13 px-7 text-base", dark ? "border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white" : "border-navy/30 text-navy hover:bg-navy/5")}
-        >
-          <Link href={enquireHref(r)}>Ask about similar homes</Link>
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-      <Button
-        asChild
-        size="lg"
-        className={cn("group h-auto min-h-13 w-full whitespace-normal px-7 py-3 text-base sm:w-auto", dark ? "bg-gold text-navy hover:bg-gold-soft" : "bg-navy text-white hover:bg-navy-soft")}
-      >
-        <a href={`tel:${siteConfig.phone.replace(/\s+/g, "")}`}>
-          <Phone className="size-4" aria-hidden="true" />
-          Book a private viewing: {siteConfig.phone}
-        </a>
-      </Button>
-      {r.whatsapp && (
-        <Button
-          asChild
-          size="lg"
-          variant="outline"
-          className={cn(
-            "group h-auto min-h-13 w-full whitespace-normal px-7 py-3 text-base sm:w-auto",
-            dark ? "border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white" : "border-navy/30 text-navy hover:bg-navy/5",
-          )}
-        >
-          <a
-            href={`https://wa.me/${DEVELOPMENTS_WHATSAPP}?text=${encodeURIComponent(`Hi, I'm interested in ${r.name}.`)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <MessageCircle className="size-4" aria-hidden="true" />
-            WhatsApp us
-          </a>
-        </Button>
-      )}
-      <Button
-        asChild
-        size="lg"
-        variant="outline"
-        className={cn(
-          "group h-auto min-h-13 w-full whitespace-normal px-7 py-3 text-base sm:w-auto",
-          dark ? "border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white" : "border-navy/30 text-navy hover:bg-navy/5",
-        )}
-      >
-        <Link href={enquireHref(r)}>
-          Ask about this home
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-        </Link>
-      </Button>
-    </div>
-  );
-}
-
 function CompanyPanel({ label, company }: { label: string; company: Company }) {
   return (
     <div className="rounded-xl border border-border bg-white p-5">
@@ -200,6 +131,7 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
   const listedBy = r.listedBy ? getCompany(r.listedBy)! : undefined;
   const developer = r.developer ? getCompany(r.developer)! : undefined;
   const rental = r.status === "For rent";
+  const url = `${SITE_URL}/residences/${r.slug}`;
 
   const others = sortResidences(getResidences().filter((o) => o.slug !== r.slug), "newest");
   const fromCompany = listedBy ? others.filter((o) => o.listedBy === r.listedBy).slice(0, 3) : [];
@@ -293,7 +225,7 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
           </div>
         )}
         <div className="mt-8">
-          <Ctas residence={r} dark />
+          <ResidenceContact residence={r} url={url} dark trackView />
         </div>
       </PageHero>
 
@@ -301,6 +233,7 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
         <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
           <div className="min-w-0">
             <Media residence={r} />
+            <ShareButtons url={url} title={residenceHeading(r)} />
           </div>
 
           <div className="min-w-0">
@@ -388,7 +321,7 @@ export default async function ResidencePage({ params }: { params: Promise<{ slug
             Call {siteConfig.phone} to arrange a time, or send us a question about this home.
           </p>
           <div className="mt-8 flex justify-center">
-            <Ctas residence={r} dark />
+            <ResidenceContact residence={r} url={url} dark />
           </div>
         </div>
       </section>

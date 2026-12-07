@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { MessageCircle, Mail, Phone } from "lucide-react";
+import { CalendarCheck, MessageCircle, Mail, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { whatsappUrl } from "@/lib/utils";
 import { track } from "@/lib/analytics";
-import { listingEnquiryText, type SeoListing } from "@/lib/marketplace";
+import { listingEnquiryText, listingViewingText, type SeoListing } from "@/lib/marketplace";
 
 /**
  * The enquiry block on a listing page — and the only thing standing between a
@@ -49,13 +49,14 @@ export function ListingContact({
   const message = encodeURIComponent(listingEnquiryText(listing, url));
   const waHref = phone ? whatsappUrl(listingEnquiryText(listing, url), phone) : null;
   const telHref = phone ? `tel:${phone.replace(/\s/g, "")}` : null;
+  const viewingHref = phone ? whatsappUrl(listingViewingText(listing, url), phone) : null;
   const mailHref = email
     ? `mailto:${email}?subject=${encodeURIComponent(
         `Enquiry: ${listing.title}`,
       )}&body=${message}`
     : null;
 
-  const onContact = (kind: "whatsapp_click" | "phone_click" | "enquiry_click") => () => {
+  const onContact = (kind: "whatsapp_click" | "phone_click" | "enquiry_click" | "viewing_click") => () => {
     track(kind, eventParams);
     track("seller_contact", { ...eventParams, method: kind });
   };
@@ -93,6 +94,18 @@ export function ListingContact({
             <a href={telHref} onClick={onContact("phone_click")}>
               <Phone className="mr-2 size-4" />
               Call the seller
+            </a>
+          </Button>
+        )}
+        {viewingHref && (
+          <Button
+            asChild
+            variant="outline"
+            className="w-full border-navy py-6 text-base text-navy hover:bg-navy/5"
+          >
+            <a href={viewingHref} target="_blank" rel="noopener noreferrer" onClick={onContact("viewing_click")}>
+              <CalendarCheck className="mr-2 size-4" />
+              Book a viewing
             </a>
           </Button>
         )}

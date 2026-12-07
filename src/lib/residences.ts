@@ -68,8 +68,6 @@ export interface Residence {
   furnishing?: string;
   /** Landscape walkthrough we host (teaser loop + full tour); shown instead of `videoUrl`. */
   tour?: ResidenceTour;
-  /** Adds a WhatsApp button (site phone) next to the call button. */
-  whatsapp?: boolean;
   /** Rentals: lease terms shown in the key facts. */
   lease?: { term: string; includes: string[]; powerBackup?: string };
   /** Short selling point that goes into the title and H1 after the type, e.g. "with DSQ". */
@@ -211,7 +209,6 @@ const residences: Residence[] = [
     furnishing: "Furnished & unfurnished options",
     developer: "kings-developers",
     featured: true,
-    whatsapp: true,
     dateListed: "2026-11-25",
     lastUpdated: "2026-12-07",
     imageUrl: `${KA}/poster-view.jpg`,

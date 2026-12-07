@@ -427,6 +427,14 @@ export function listingEnquiryText(listing: SeoListing, url: string): string {
   )}. Is it still available? ${url}`;
 }
 
+/** Prefilled "Book a viewing" message: asks to see the item, naming it and its URL. */
+export function listingViewingText(listing: SeoListing, url: string): string {
+  return `Hi, I'd like to come and view "${listing.title}" (${formatListingPrice(
+    listing.price,
+    listing.currency,
+  )}) that you listed on The Estate Edit. When would suit you? ${url}`;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Category / location page copy                                               */
 /* -------------------------------------------------------------------------- */

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { MessageCircle, Link2, Check } from "lucide-react";
 import { whatsappUrl } from "@/lib/utils";
+import { shareUrl } from "@/lib/utm";
+import { track } from "@/lib/analytics";
 
 function FacebookIcon() {
   return (
@@ -12,10 +14,14 @@ function FacebookIcon() {
   );
 }
 
-/** Per-item share row — WhatsApp (big in Kenya), Facebook, and copy-link. */
+/**
+ * Per-item share row — WhatsApp (big in Kenya), Facebook, and copy-link.
+ * Each shared link carries UTM tags (lib/utm `shareUrl`), so visits and leads
+ * from a share show up in GA4 against the channel and the listing.
+ */
 export function ShareButtons({ url, title }: { url: string; title: string }) {
   const [copied, setCopied] = useState(false);
-  const enc = encodeURIComponent(url);
+  const onShare = (method: string) => () => track("listing_share", { method, url });
 
   const cls =
     "inline-flex size-9 items-center justify-center rounded-full border border-border text-charcoal/70 transition-colors hover:border-navy hover:text-navy";
@@ -24,19 +30,21 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
     <div className="mt-6 flex items-center gap-2">
       <span className="mr-1 text-xs uppercase tracking-[0.18em] text-muted-foreground">Share</span>
       <a
-        href={whatsappUrl(`${title}: ${url}`)}
+        href={whatsappUrl(`${title}: ${shareUrl(url, "whatsapp")}`)}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Share on WhatsApp"
+        onClick={onShare("whatsapp")}
         className={cls}
       >
         <MessageCircle className="size-4" />
       </a>
       <a
-        href={`https://www.facebook.com/sharer/sharer.php?u=${enc}`}
+        href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl(url, "facebook"))}`}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Share on Facebook"
+        onClick={onShare("facebook")}
         className={cls}
       >
         <FacebookIcon />
@@ -45,7 +53,8 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
         type="button"
         aria-label="Copy link"
         onClick={() => {
-          navigator.clipboard?.writeText(url).then(
+          onShare("copy")();
+          navigator.clipboard?.writeText(shareUrl(url, "copy")).then(
             () => {
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);

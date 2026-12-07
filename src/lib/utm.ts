@@ -43,3 +43,26 @@ export function getUtm(): Record<string, string> {
     return {};
   }
 }
+
+/**
+ * UTM convention for shared links (see SEO_AUDIT.md §7):
+ *   utm_source   = where it was shared: whatsapp | facebook | instagram | tiktok | x | copy
+ *   utm_medium   = social (organic shares) or paid_social (boosted posts)
+ *   utm_campaign = listing_share (share buttons), marketing_kit (our own posts)
+ *   utm_content  = the listing slug, so GA4 can attribute leads per listing
+ * The page's canonical tag ignores the query string, so tagged links never
+ * compete with the clean URL in search.
+ */
+export function shareUrl(
+  url: string,
+  source: string,
+  { medium = "social", campaign = "listing_share" }: { medium?: string; campaign?: string } = {},
+): string {
+  const u = new URL(url);
+  u.searchParams.set("utm_source", source);
+  u.searchParams.set("utm_medium", medium);
+  u.searchParams.set("utm_campaign", campaign);
+  const slug = u.pathname.split("/").filter(Boolean).pop();
+  if (slug) u.searchParams.set("utm_content", slug);
+  return u.toString();
+}
