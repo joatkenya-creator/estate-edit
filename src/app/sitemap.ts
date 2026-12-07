@@ -191,6 +191,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly" as const,
       priority: 0.7,
     },
+    // Written for buyers abroad: canonical on the US host only.
+    {
+      url: `${US_SITE_URL}/buying-in-nairobi-from-abroad`,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    },
   ];
 
   // Nairobi residences and the companies listing them — Kenya-only like the

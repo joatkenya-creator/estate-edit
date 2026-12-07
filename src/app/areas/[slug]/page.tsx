@@ -31,13 +31,14 @@ export const dynamic = "force-dynamic";
 
 /**
  * Resolve the slug to an "Areas Served" locality for the current region, or
- * (Kenya only) to a neighbourhood with residences listed, e.g. Kileleshwa.
- * Null = 404.
+ * to a Nairobi neighbourhood with residences listed, e.g. Kileleshwa. Those
+ * render on both hosts (like /residences) with the canonical on the apex, so
+ * relative links from us.estateedit.org pages don't 404. Null = 404.
  */
 async function resolveArea(slug: string) {
   const region = await getRegion();
   const served = regionContent[region].areasServed.find((a) => areaSlug(a) === slug);
-  const homes = region === "kenya" && RESIDENCES_LIVE ? getResidences().filter((r) => residenceAreaSlug(r.area) === slug) : [];
+  const homes = RESIDENCES_LIVE ? getResidences().filter((r) => residenceAreaSlug(r.area) === slug) : [];
   const area = served ?? homes[0]?.area;
   return area ? { region, area, served: Boolean(served), homes } : null;
 }
