@@ -13,7 +13,7 @@ import { getRegion } from "@/lib/region.server";
 import { regionContent } from "@/lib/site";
 import { getMarketplaceListings } from "@/lib/queries";
 import { placesIn } from "@/lib/marketplace.server";
-import { MARKETPLACE_CATEGORIES, categoryBySlug, categoryByValue, categoryLabel } from "@/lib/marketplace";
+import { MARKETPLACE_CATEGORIES, categoryBySlug, categoryByValue, categoryLabel, stockedNouns } from "@/lib/marketplace";
 import {
   breadcrumbJsonLd,
   buildOpenGraph,
@@ -33,10 +33,13 @@ export async function generateMetadata({
   const params = await searchParams;
   const region = await getRegion();
   const place = regionContent[region].place;
-  const title = `Marketplace: Furniture & Items for Sale in ${place} | Estate Edit`;
-  const description = `Furniture, fine art, jewellery, vehicles and collectables for sale by owners across ${place}. Prices in ${
+  // Named from what's in stock right now, so the snippet never promises art or cars that aren't there.
+  const stock = await getMarketplaceListings(region, "", "");
+  const nouns = stockedNouns(stock.map((l) => l.category));
+  const title = `Marketplace: ${nouns} for Sale in ${place} | Estate Edit`;
+  const description = `${nouns.replace(/ (?=\S)(\w)/g, (m) => m.toLowerCase())} for sale by their owners across ${place}. Prices in ${
     region === "virginia" ? "USD" : "KES"
-  }; contact sellers directly.`;
+  }, set by the seller; contact sellers directly.`;
 
   return {
     title: { absolute: title },
@@ -46,7 +49,8 @@ export async function generateMetadata({
     // versions live at /marketplace/<category>[/<area>]. Filtered views are
     // also noindexed so they can't compete with those real pages.
     alternates: regionAlternates("/marketplace", region),
-    robots: params.category || params.q ? { index: false, follow: true } : undefined,
+    // Sliced views, and a market with nothing listed yet, stay out of the index.
+    robots: params.category || params.q || !stock.length ? { index: false, follow: true } : undefined,
     openGraph: buildOpenGraph({ title, description, path: "/marketplace", region }),
   };
 }
@@ -128,11 +132,11 @@ export default async function MarketplacePage({
         <div className="relative mx-auto max-w-3xl px-5">
           <p className="eyebrow mb-4 text-gold-soft">The Estate Edit Marketplace</p>
           <h1 className="font-display text-3xl sm:text-5xl">
-            Furniture &amp; Curated Items for Sale in {place}
+            {stockedNouns(allListings.map((l) => l.category))} for Sale in {place}
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-white/65 sm:text-base">
-            Pieces listed directly by their owners: furniture, art, jewellery, vehicles and
-            collectables. Every price is set by the seller, and you deal with them directly.
+            Listed directly by their owners. Every price is set by the seller, and you deal with
+            them directly.
           </p>
         </div>
       </div>
@@ -153,7 +157,8 @@ export default async function MarketplacePage({
             >
               All categories
             </Link>
-            {MARKETPLACE_CATEGORIES.filter((c) => c.primary || stockedAll.has(c.value)).map((c) => (
+            {/* Only categories with stock: an empty one is a noindexed dead end. */}
+            {MARKETPLACE_CATEGORIES.filter((c) => stockedAll.has(c.value) || activeCategory?.slug === c.slug).map((c) => (
               <Link
                 key={c.slug}
                 href={`/marketplace/${c.slug}`}

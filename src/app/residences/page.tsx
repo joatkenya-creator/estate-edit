@@ -7,27 +7,36 @@ import { VideoEmbed } from "@/components/residences/video-embed";
 import { TourVideo } from "@/components/residences/tour-video";
 import { ResidenceBrowser } from "@/components/residences/residence-browser";
 import { FeaturedResidenceCard } from "@/components/residences/residence-card";
-import { filmCompany, getFeaturedResidences, getResidences, videoTours } from "@/lib/residences";
-import { OG_IMAGE, SITE_URL, breadcrumbJsonLd, buildOpenGraph, itemListJsonLd } from "@/lib/seo";
+import {
+  areaHref,
+  atArea,
+  filmCompany,
+  getFeaturedResidences,
+  getResidences,
+  isUnavailable,
+  residencesIndexCopy,
+  videoTours,
+} from "@/lib/residences";
+import { OG_IMAGE, SITE_URL, US_SITE_URL, breadcrumbJsonLd, buildOpenGraph, itemListJsonLd } from "@/lib/seo";
 
 const PATH = "/residences";
-// The root layout's template appends " · The Estate Edit".
-const TITLE = "Luxury Homes for Sale in Nairobi";
-const DESCRIPTION =
-  "Luxury residences for sale in Karen, Runda, Muthaiga, Lavington, Kilimani and Westlands, each with a filmed video tour. Private viewings by appointment.";
+// Title, H1, description and intro all come from the live listings, so they
+// can't drift from what's actually for sale or to let. The root layout's
+// template appends " · The Estate Edit" to the title.
+const COPY = residencesIndexCopy();
 
 // Kenya-only page (Nairobi homes): one canonical on the apex, no hreflang pair,
 // same as the Nairobi furniture guide. Filtered views (?area=, ?company=, …)
 // canonicalise here rather than competing as near-duplicate pages.
 export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
+  title: COPY.title,
+  description: COPY.description,
   alternates: { canonical: `${SITE_URL}${PATH}` },
-  openGraph: buildOpenGraph({ title: TITLE, description: DESCRIPTION, path: PATH }),
+  openGraph: buildOpenGraph({ title: COPY.title, description: COPY.description, path: PATH }),
   twitter: {
     card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
+    title: COPY.title,
+    description: COPY.description,
     images: [OG_IMAGE],
   },
 };
@@ -45,6 +54,7 @@ export default function ResidencesPage() {
   // The hero features the first residence that has its own filmed tour.
   const featured = residences.find((r) => r.tour) ?? residences.find((r) => r.videoUrl);
   const spotlights = getFeaturedResidences();
+  const areas = [...new Set(residences.filter((r) => !isUnavailable(r)).map((r) => r.area))];
 
   return (
     <main className="flex-1">
@@ -74,12 +84,20 @@ export default function ResidencesPage() {
 
             <p className="eyebrow mb-5">Luxury Residences</p>
             <h1 className="max-w-3xl font-display text-4xl font-light leading-[1.05] text-white text-balance sm:text-6xl">
-              Distinguished homes in Nairobi, presented like fine-art lots.
+              {COPY.title}
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/70 text-pretty sm:text-lg">
-              A private selection of residences in Karen, Runda, Muthaiga, Lavington, Kilimani and
-              Westlands from Nairobi&apos;s developers and agencies, each with a filmed walkthrough,
-              so you can tour before you visit.
+              {COPY.intro}
+            </p>
+            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/60">
+              {areas.map((a) => (
+                <Link key={a} href={areaHref(a)} className="underline underline-offset-4 hover:text-gold">
+                  Homes {atArea(a)}
+                </Link>
+              ))}
+              <Link href={`${US_SITE_URL}/buying-in-nairobi-from-abroad`} className="underline underline-offset-4 hover:text-gold">
+                Buying from abroad?
+              </Link>
             </p>
 
             <div className="mt-9 flex flex-col gap-4 sm:flex-row">

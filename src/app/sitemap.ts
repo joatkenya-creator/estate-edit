@@ -5,7 +5,7 @@ import { areaSlug } from "@/lib/region";
 import { regionContent, RESIDENCES_LIVE, DEVELOPMENTS_LIVE } from "@/lib/site";
 import { isRegion } from "@/lib/region";
 import { categoryByValue, cityOf, resolvePlace } from "@/lib/marketplace";
-import { coverImage, getResidences, residenceMetaDescription } from "@/lib/residences";
+import { areaHref, coverImage, getResidences, isUnavailable, residenceMetaDescription } from "@/lib/residences";
 import { getCompanies } from "@/lib/companies";
 import { developmentHref, getDevelopments } from "@/lib/developments";
 import { xmlEscape } from "@/lib/utils";
@@ -261,6 +261,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   );
 
+  // Neighbourhoods with residences but no "Areas Served" page (Kileleshwa,
+  // Kiambu Road): only while something there is still available.
+  const served = new Set(regionContent.kenya.areasServed.map(areaSlug));
+  const residenceAreaEntries: MetadataRoute.Sitemap = !RESIDENCES_LIVE ? [] : [
+    ...new Set(residences.filter((r) => !isUnavailable(r)).map((r) => r.area)),
+  ]
+    .filter((area) => !served.has(areaSlug(area)))
+    .map((area) => ({
+      url: `${SITE_URL}${areaHref(area)}`,
+      lastModified: new Date(Math.max(...residences.filter((r) => r.area === area).map((r) => residenceUpdated(r).getTime()))),
+      changeFrequency: "weekly" as const,
+      priority: 0.7,
+    }));
+
   return [
     ...staticEntries,
     ...assetEntries,
@@ -271,5 +285,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...residenceEntries,
     ...developmentEntries,
     ...areaEntries,
+    ...residenceAreaEntries,
   ];
 }

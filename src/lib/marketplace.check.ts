@@ -5,6 +5,7 @@
 // wrong titles ship and Google indexes them — so it is worth the twenty lines.
 import assert from "node:assert/strict";
 import {
+  stockedNouns,
   categoryBySlug,
   cityOf,
   placeMatches,
@@ -182,3 +183,9 @@ console.log("marketplace.check.ts: OK");
     }
   }
 }
+
+// /marketplace copy names only what's in stock, most-stocked first, "Items" last.
+assert.equal(stockedNouns([]), "Furniture & Items");
+assert.equal(stockedNouns(["furniture", "electronics", "furniture"]), "Furniture & Electronics");
+assert.equal(stockedNouns(["other", "electronics", "electronics"]), "Electronics & Items");
+assert.equal(stockedNouns(["furniture", "electronics", "fine_art", "vehicles"]), "Furniture, Electronics, Fine Art & More");

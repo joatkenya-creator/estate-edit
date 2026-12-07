@@ -480,9 +480,14 @@ export function residenceQueryString(q: ResidenceQuery, extra: Record<string, st
   return qs ? `?${qs}` : "";
 }
 
-/** `/residences?area=karen` — the breadcrumb target for a neighbourhood. */
+/** "kiambu-road"; same rule as `areaSlug()` in region.ts. */
+export function residenceAreaSlug(area: string): string {
+  return area.toLowerCase().replace(/\s+/g, "-");
+}
+
+/** `/areas/kileleshwa`, the neighbourhood's landing page. */
 export function areaHref(area: ResidenceArea): string {
-  return `/residences${residenceQueryString({ ...DEFAULT_QUERY, area })}`;
+  return `/areas/${residenceAreaSlug(area)}`;
 }
 
 export function filterResidences(items: Residence[], q: ResidenceQuery): Residence[] {
@@ -596,8 +601,12 @@ export function residenceSeoTitle(r: Residence): string {
 }
 
 /** "on Kiambu Road", "in Kileleshwa". */
+export function atArea(area: string): string {
+  return `${/\b(Road|Avenue|Drive)$/.test(area) ? "on" : "in"} ${area}`;
+}
+
 function inArea(area: string): string {
-  return `${/\b(Road|Avenue|Drive)$/.test(area) ? "on" : "in"} ${area}, Nairobi`;
+  return `${atArea(area)}, Nairobi`;
 }
 
 /** The facts used in meta and share copy: the listing's own highlights, never invented. */
@@ -632,4 +641,88 @@ export function residenceImageAlt(r: Residence): string {
 /** "9 residences" / "1 residence". */
 export function residenceCountLabel(count: number): string {
   return `${count} ${count === 1 ? "residence" : "residences"}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Group copy: /residences and /areas/<area>, from whatever is in stock         */
+/* -------------------------------------------------------------------------- */
+
+function listJoin(parts: string[]): string {
+  return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+const live = (items: Residence[]) => items.filter((r) => !isUnavailable(r));
+const unique = <T,>(xs: T[]) => [...new Set(xs)];
+
+/**
+ * "Apartments for Sale or to Let", "Furnished Apartments to Let", "Homes for
+ * Sale and to Let": the property types and offers actually available. One
+ * listing keeps its own wording; several get "and".
+ */
+export function groupNoun(items: Residence[]): string {
+  const homes = live(items);
+  if (!homes.length) return "Homes";
+  const types = unique(homes.map((r) => r.propertyType));
+  const type = types.length === 1 ? `${types[0]}s` : "Homes";
+  const furnished = homes.every((r) => r.furnished) ? "Furnished " : "";
+  const sale = homes.some((r) => r.status !== "For rent");
+  const let_ = homes.some((r) => r.status === "For rent" || r.alsoToLet);
+  const offer = homes.length === 1 ? offerPhrase(homes[0]) : sale && let_ ? "for Sale and to Let" : sale ? "for Sale" : "to Let";
+  return `${furnished}${type} ${offer}`;
+}
+
+/** "Apartments for Sale or to Let in Kileleshwa". */
+export function areaResidenceHeading(area: string, items: Residence[]): string {
+  return `${groupNoun(items)} ${atArea(area)}`;
+}
+
+/** "in Kileleshwa and on Kiambu Road". */
+export function areasPhrase(items: Residence[]): string {
+  return listJoin(unique(live(items).map((r) => r.area)).map(atArea));
+}
+
+/** "KES 110,000 / month on Kiambu Road; price on request in Kileleshwa." Only prices the data has. */
+export function priceSummary(items: Residence[], withArea = true): string {
+  const homes = live(items);
+  const where = (rs: Residence[]) => (withArea ? ` ${areasPhrase(rs)}` : "");
+  const parts = homes.filter((r) => r.priceKes !== undefined).map((r) => `${formatPrice(r)}${where([r])}`);
+  const unpriced = homes.filter((r) => r.priceKes === undefined);
+  if (unpriced.length) parts.push(`price on request${where(unpriced)}`);
+  return parts.length ? `${parts.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : "";
+}
+
+/** "Furnished apartments to let": groupNoun for running text. */
+const groupText = (items: Residence[]) => groupNoun(items).toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
+/** Meta description for a group of homes, at most 155 characters; prices are dropped before the call to action. */
+function groupMetaDescription(items: Residence[], lead: string, oneArea: boolean): string {
+  const full = [lead, priceSummary(items, !oneArea), "Book a viewing."].filter(Boolean).join(" ");
+  return full.length <= 155 ? full : `${lead} Book a viewing.`;
+}
+
+/** Title, description and intro for /residences, from the live listings. */
+export function residencesIndexCopy(items: Residence[] = residences): { title: string; description: string; intro: string } {
+  const homes = live(items);
+  if (!homes.length) {
+    return {
+      title: "Residences in Nairobi",
+      description: "Homes for sale and to let in Nairobi from developers and agencies. New residences are being added. Ask us what is coming.",
+      intro: "New residences are being added.",
+    };
+  }
+  const media = homes.every((r) => r.tour || r.images?.length) ? ", each with a filmed tour or a full photo gallery so you can look around before you visit" : "";
+  return {
+    title: `${groupNoun(homes)} in Nairobi`,
+    description: groupMetaDescription(homes, `${groupText(homes)} ${areasPhrase(homes)}.`, false),
+    intro: `${residenceCountLabel(homes.length).replace(/^./, (c) => c.toUpperCase())} ${areasPhrase(homes)}${media}.`,
+  };
+}
+
+/** Title (= H1) and description for /areas/<area> when it has residences. */
+export function areaResidencesCopy(area: string, items: Residence[]): { title: string; description: string } {
+  const title = areaResidenceHeading(area, items);
+  const lead = `${groupText(items)} ${atArea(area)}, Nairobi`;
+  const each = live(items).map((r) => `${homeNoun(r)}, ${r.priceKes === undefined ? "price on request" : formatPrice(r)}`);
+  const detailed = `${lead}: ${each.join("; ")}. Book a viewing.`;
+  return { title, description: detailed.length <= 155 ? detailed : groupMetaDescription(items, `${lead}.`, true) };
 }

@@ -6,6 +6,11 @@
 import assert from "node:assert/strict";
 import { companyInitials, getCompanies, type Company } from "./companies.ts";
 import {
+  areaHref,
+  areaResidencesCopy,
+  groupNoun,
+  priceSummary,
+  residencesIndexCopy,
   DEFAULT_QUERY,
   PAGE_SIZE,
   activeFilters,
@@ -270,5 +275,26 @@ assert.equal(formatKes(185_000_000), "KES 185,000,000");
 assert.equal(formatSpecs({ bedrooms: 5, bathrooms: 6, sizeLabel: "1.5 acres" }), "5 bed · 6 bath · 1.5 acres");
 assert.equal(companyInitials("Kings Developers"), "KD");
 assert.equal(companyInitials("Luxury Creations"), "LC");
+
+// Group copy (/residences, /areas/<area>) is built from the listings, never invented.
+{
+  const base = { slug: "x", name: "X", bedrooms: 2, propertyType: "Apartment", dateListed: "2026-01-01" } as const;
+  const kile = { ...base, slug: "k", area: "Kileleshwa", status: "For sale", alsoToLet: true } as Residence;
+  const kiambu = { ...base, slug: "f", area: "Kiambu Road", status: "For rent", furnished: true, priceKes: 110_000 } as Residence;
+  const sold = { ...base, slug: "s", area: "Kileleshwa", status: "Sold", priceKes: 9_000_000 } as Residence;
+  assert.equal(groupNoun([kile]), "Apartments for Sale or to Let");
+  assert.equal(groupNoun([kiambu]), "Furnished Apartments to Let");
+  assert.equal(groupNoun([kile, kiambu]), "Apartments for Sale and to Let");
+  assert.equal(groupNoun([sold]), "Homes");
+  assert.equal(priceSummary([kile, kiambu, sold]), "KES 110,000 / month on Kiambu Road; price on request in Kileleshwa.");
+  assert.equal(areaHref("Kiambu Road"), "/areas/kiambu-road");
+  const area = areaResidencesCopy("Kiambu Road", [kiambu]);
+  assert.equal(area.title, "Furnished Apartments to Let on Kiambu Road");
+  assert.ok(area.description.includes("KES 110,000 / month") && area.description.length <= 155, area.description);
+  const index = residencesIndexCopy([kile, kiambu, sold]);
+  assert.equal(index.title, "Apartments for Sale and to Let in Nairobi");
+  assert.ok(!/Karen|Runda|Muthaiga/.test(index.description + index.intro), "index copy names areas with no stock");
+  assert.ok(index.description.length <= 155, index.description);
+}
 
 console.log("residences.check.ts: OK");

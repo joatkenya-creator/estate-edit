@@ -519,3 +519,21 @@ export function areaSlugMatches(location: string | null | undefined, slug: strin
   const place = placeBySlug(slug);
   return place ? placeMatches(location, place) : false;
 }
+
+/**
+ * "Furniture & Electronics", "Furniture, Electronics, Fine Art & More": the
+ * categories actually in stock, most-stocked first, "Items" (other) last.
+ * Feeds the /marketplace title, H1 and description so they never promise
+ * stock that isn't there. Empty stock → "Furniture & Items".
+ */
+export function stockedNouns(categoryValues: string[]): string {
+  const counts = new Map<string, number>();
+  for (const v of categoryValues) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const nouns = [...counts]
+    .sort(([a, x], [b, y]) => Number(a === "other") - Number(b === "other") || y - x)
+    .map(([v]) => categoryByValue(v)?.noun ?? "Items");
+  const unique = [...new Set(nouns)];
+  if (!unique.length) return "Furniture & Items";
+  const shown = unique.length > 3 ? [...unique.slice(0, 3), "More"] : unique;
+  return shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} & ${shown.at(-1)}`;
+}

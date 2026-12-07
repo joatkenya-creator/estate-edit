@@ -7,8 +7,19 @@ import { FeaturedAssets } from "@/components/sections/featured-assets";
 import { CtaBand } from "@/components/sections/cta-band";
 import { getRegion } from "@/lib/region.server";
 import { areaSlug } from "@/lib/region";
-import { regionContent } from "@/lib/site";
-import { buildOpenGraph, breadcrumbJsonLd, siteUrlForRegion } from "@/lib/seo";
+import { regionContent, RESIDENCES_LIVE } from "@/lib/site";
+import { SITE_URL, buildOpenGraph, breadcrumbJsonLd, itemListJsonLd, siteUrlForRegion } from "@/lib/seo";
+import { ResidenceCard } from "@/components/residences/residence-card";
+import {
+  areaResidencesCopy,
+  atArea,
+  getResidences,
+  isUnavailable,
+  priceSummary,
+  residenceAreaSlug,
+  residenceCountLabel,
+  type Residence,
+} from "@/lib/residences";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ListingCard } from "@/components/listings/listing-card";
 import { getMarketplaceListings } from "@/lib/queries";
@@ -18,11 +29,17 @@ import Link from "next/link";
 // Region-specific area list, so it must render per request.
 export const dynamic = "force-dynamic";
 
-/** Resolve the requested slug to a real "Areas Served" locality for the current region, or null. */
+/**
+ * Resolve the slug to an "Areas Served" locality for the current region, or
+ * (Kenya only) to a neighbourhood with residences listed, e.g. Kileleshwa.
+ * Null = 404.
+ */
 async function resolveArea(slug: string) {
   const region = await getRegion();
-  const area = regionContent[region].areasServed.find((a) => areaSlug(a) === slug);
-  return area ? { region, area } : null;
+  const served = regionContent[region].areasServed.find((a) => areaSlug(a) === slug);
+  const homes = region === "kenya" && RESIDENCES_LIVE ? getResidences().filter((r) => residenceAreaSlug(r.area) === slug) : [];
+  const area = served ?? homes[0]?.area;
+  return area ? { region, area, served: Boolean(served), homes } : null;
 }
 
 export async function generateMetadata({
@@ -34,7 +51,18 @@ export async function generateMetadata({
   const resolved = await resolveArea(slug);
   if (!resolved) return { title: "Area not found" };
 
-  const { region, area } = resolved;
+  const { region, area, served, homes } = resolved;
+  if (!served) {
+    const copy = areaResidencesCopy(area, homes);
+    return {
+      title: copy.title,
+      description: copy.description,
+      alternates: { canonical: `${SITE_URL}/areas/${slug}` },
+      // Only sold or let homes left: keep the page for links, out of the index.
+      robots: homes.some((r) => !isUnavailable(r)) ? undefined : { index: false, follow: true },
+      openGraph: buildOpenGraph({ title: copy.title, description: copy.description, path: `/areas/${slug}` }),
+    };
+  }
   const place = region === "virginia" ? "Virginia" : "Nairobi";
   const title = `${area} Estate Sales & Liquidation`;
   const description = `Luxury estate sales, liquidation, and concierge transitions for families and businesses in ${area}, ${place}: discreet valuation, marketing, and sale.`;
@@ -80,8 +108,26 @@ export default async function AreaPage({
   const resolved = await resolveArea(slug);
   if (!resolved) notFound();
 
-  const { region, area } = resolved;
+  const { region, area, served, homes } = resolved;
   const content = regionContent[region];
+
+  if (!served) {
+    const { title } = areaResidencesCopy(area, homes);
+    const live = homes.filter((r) => !isUnavailable(r));
+    return (
+      <main className="flex-1">
+        <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Residences", path: "/residences" }, { name: area }])} />
+        <PageHero
+          eyebrow="Residences"
+          title={title}
+          subtitle={[`${residenceCountLabel(live.length).replace(/^./, (c) => c.toUpperCase())} ${atArea(area)}, Nairobi.`, priceSummary(homes, false)].filter(Boolean).join(" ")}
+          crumbs={[{ label: "Residences", href: "/residences" }, { label: area }]}
+        />
+        <AreaResidences area={area} homes={homes} />
+        <AreaMarketplace area={area} slug={slug} />
+      </main>
+    );
+  }
 
   return (
     <main className="flex-1">
@@ -105,6 +151,7 @@ export default async function AreaPage({
         items={CATEGORIES}
       />
 
+      {homes.length > 0 && <AreaResidences area={area} homes={homes} />}
       <FeaturedAssets />
       <AreaMarketplace area={area} slug={slug} />
       <CtaBand
@@ -112,6 +159,30 @@ export default async function AreaPage({
         subtitle="Begin with a private, no-obligation consultation. Our concierge team responds within one business day."
       />
     </main>
+  );
+}
+
+/** The area's residences, available ones first, plus the way back to all of them. */
+function AreaResidences({ area, homes }: { area: string; homes: Residence[] }) {
+  const sorted = [...homes].sort((a, b) => Number(isUnavailable(a)) - Number(isUnavailable(b)));
+  return (
+    <section className="bg-white py-20 sm:py-24">
+      <JsonLd data={itemListJsonLd(`Residences ${atArea(area)}`, sorted.map((r) => `/residences/${r.slug}`))} />
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <p className="eyebrow mb-4">Residences</p>
+        <h2 className="max-w-2xl text-balance font-display text-3xl font-light text-navy sm:text-4xl">
+          Homes {atArea(area)}
+        </h2>
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {sorted.map((r) => (
+            <ResidenceCard key={r.slug} residence={r} />
+          ))}
+        </div>
+        <Link href="/residences" className="mt-8 inline-block text-sm text-navy underline underline-offset-4 hover:text-gold">
+          All residences in Nairobi
+        </Link>
+      </div>
+    </section>
   );
 }
 
