@@ -66,17 +66,20 @@ const nextConfig: NextConfig = {
     // flow, which needs a real payment to trigger. If that popup ever fails to
     // open after a deploy, it's almost certainly this list missing Paystack's
     // current iframe host — check the console and add it here.
+    // Clarity needs *.clarity.ms (script, beacons) and c.bing.com; without
+    // them the tag was blocked and recorded nothing. GA4 collects on regional
+    // hosts (region1.google-analytics.com), hence the wildcards.
     const csp = [
       "default-src 'self'",
       // 'unsafe-eval' in dev only: React's dev build uses eval() for debug
       // callstacks. Production React never calls eval(), so prod stays strict.
-      `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""} https://js.paystack.co https://connect.facebook.net https://www.googletagmanager.com`,
+      `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""} https://js.paystack.co https://connect.facebook.net https://www.googletagmanager.com https://*.clarity.ms`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://czvrsproxqlpcnvbaltq.supabase.co https://images.unsplash.com https://www.facebook.com https://www.googletagmanager.com",
+      "img-src 'self' data: https://czvrsproxqlpcnvbaltq.supabase.co https://images.unsplash.com https://www.facebook.com https://www.googletagmanager.com https://*.clarity.ms https://c.bing.com",
       "font-src 'self' data:",
       // Kings Apollo full tour: MP4 in Supabase Storage (videos bucket).
       "media-src 'self' https://czvrsproxqlpcnvbaltq.supabase.co",
-      "connect-src 'self' https://czvrsproxqlpcnvbaltq.supabase.co https://api.paystack.co https://www.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com",
+      "connect-src 'self' https://czvrsproxqlpcnvbaltq.supabase.co https://api.paystack.co https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://connect.facebook.net https://www.facebook.com https://*.clarity.ms https://c.bing.com",
       // TikTok/Instagram: /residences video tours, embedded as the platforms'
       // own iframes (no embed.js), so frame-src is the only directive they need.
       "frame-src https://checkout.paystack.com https://js.paystack.co https://standard.paystack.co https://www.tiktok.com https://www.instagram.com https://www.youtube-nocookie.com",

@@ -73,7 +73,7 @@ export function ListingContact({
     <>
       <div className="mt-5 space-y-3">
         {waHref && (
-          <Button asChild className="w-full bg-green-600 py-6 text-base text-white hover:bg-green-700">
+          <Button asChild className="w-full bg-green-700 py-6 text-base text-white hover:bg-green-800">
             <a
               href={waHref}
               target="_blank"
@@ -132,7 +132,7 @@ export function ListingContact({
             </p>
           </div>
           {waHref ? (
-            <Button asChild className="bg-green-600 text-white hover:bg-green-700">
+            <Button asChild className="bg-green-700 text-white hover:bg-green-800">
               <a
                 href={waHref}
                 target="_blank"

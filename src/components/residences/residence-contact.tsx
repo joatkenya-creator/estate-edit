@@ -67,7 +67,7 @@ export function ResidenceContact({
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-      <Button asChild size="lg" className={cn(btn, "bg-green-600 text-white hover:bg-green-700")}>
+      <Button asChild size="lg" className={cn(btn, "bg-green-700 text-white hover:bg-green-800")}>
         <a href={whatsappUrl(message, DEVELOPMENTS_WHATSAPP)} target="_blank" rel="noopener noreferrer" onClick={contact("whatsapp_click")}>
           <MessageCircle className="size-4" aria-hidden="true" />
           WhatsApp us
