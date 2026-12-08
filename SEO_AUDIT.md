@@ -311,3 +311,11 @@ Example: `https://estateedit.org/marketplace/hp-elitebook-840-g8-mwt7aeas?utm_so
 - Copy helpers: `residencesIndexCopy`, `areaResidencesCopy`, `groupNoun` and `priceSummary` in `src/lib/residences.ts`, and `stockedNouns` in `src/lib/marketplace.ts`. They are covered by the check scripts. Nothing names an area, offer or category that has no stock.
 - Internal links: a homepage residences band (homes and area pages), residence breadcrumbs to the area page, /residences to area pages and the from-abroad guide, ItemList on area and developer pages. Marketplace category chips show stocked categories only.
 - USD figures on the from-abroad page come from the same open.er-api.com feed as `src/lib/currency.ts`, cached for a day. If the feed is down, the USD column is hidden.
+
+## 9. Phase 5 status (marketing kit)
+
+- `npm run marketing` writes `marketing/<slug>.md` per live listing (6 today: 2 residences, 4 marketplace items) plus `marketing/README.md`. The folder is gitignored: regenerate it after any price, status or detail change, and sold or let items drop out on the next run.
+- Builders live in `src/lib/marketing.ts`; `src/lib/marketing.check.ts` fails if a kit names a price the listing doesn't have, mentions a tour it doesn't have, or uses hype words (hurry, limited, best price…).
+- Each file lists the facts it was built from, the media to use (tour video or photo URLs), and one tagged link per channel. GA4 will show these visits as `utm_campaign=marketing_kit`, separate from share-button traffic (`listing_share`).
+- Marketplace posts send buyers to the listing to WhatsApp the seller. Residence posts carry the office WhatsApp number.
+- Notes for posting: TikTok captions can't hold clickable links, so use the bio or link sticker URL. Marketplace photos are WebP; Instagram's app may need them saved as JPEG first. Facebook Marketplace needs a numeric price, so Kings Apollo ("Price on request") should be posted as a regular Facebook post, not a Marketplace listing.
