@@ -1,6 +1,6 @@
 /**
  * Thin wrapper over the gtag.js queue already installed by
- * `components/seo/google-analytics.tsx` (GA4) and `google-ads.tsx`.
+ * `components/seo/google-analytics.tsx` (GA4 and Google Ads share one gtag.js).
  *
  * No new dependency and no second analytics runtime: if gtag hasn't loaded
  * (dev, ad-blocker, script still deferred) the call is a no-op, so a tracking

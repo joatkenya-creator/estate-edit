@@ -75,7 +75,7 @@ function Media({ residence: r }: { residence: Residence }) {
   return (
     <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-navy-deep">
       {still ? (
-        <Image src={still} alt={residenceImageAlt(r)} fill priority sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
+        <Image src={still} alt={residenceImageAlt(r)} fill preload sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
       ) : (
         <MediaPlaceholder />
       )}

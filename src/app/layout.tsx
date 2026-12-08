@@ -11,7 +11,6 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { GoogleAnalytics } from "@/components/seo/google-analytics";
 import { Clarity } from "@/components/seo/clarity";
 import { MetaPixel } from "@/components/seo/meta-pixel";
-import { GoogleAds } from "@/components/seo/google-ads";
 import { UtmTracker } from "@/components/marketing/utm-tracker";
 import { NetworkBanner } from "@/components/states/network-banner";
 import { buildOpenGraph, organizationJsonLd, websiteJsonLd } from "@/lib/seo";
@@ -114,7 +113,6 @@ export default async function RootLayout({
         <GoogleAnalytics />
         <Clarity />
         <MetaPixel />
-        <GoogleAds />
         <UtmTracker />
         <JsonLd data={organizationJsonLd()} />
         <JsonLd data={websiteJsonLd()} />

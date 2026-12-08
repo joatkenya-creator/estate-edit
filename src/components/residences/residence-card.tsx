@@ -8,7 +8,8 @@ import { CompanyLogo, MediaPlaceholder, StatusBadge } from "@/components/residen
 
 const cardSizes = "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw";
 
-export function ResidenceCard({ residence: r }: { residence: Residence }) {
+/** `preload` for a card that is on screen at load (the page's LCP image). */
+export function ResidenceCard({ residence: r, preload = false }: { residence: Residence; preload?: boolean }) {
   const href = `/residences/${r.slug}`;
   const cover = coverImage(r);
   // Validated at build time, so these always resolve.
@@ -21,7 +22,7 @@ export function ResidenceCard({ residence: r }: { residence: Residence }) {
           image repeats the title link, so it's skipped by keyboard and screen readers. */}
       <Link href={href} tabIndex={-1} aria-hidden="true" className="relative block aspect-[4/5] overflow-hidden bg-navy-deep">
         {cover ? (
-          <Image src={cover} alt={residenceImageAlt(r)} fill sizes={cardSizes} className="object-cover" />
+          <Image src={cover} alt={residenceImageAlt(r)} fill sizes={cardSizes} preload={preload} className="object-cover" />
         ) : (
           <MediaPlaceholder />
         )}

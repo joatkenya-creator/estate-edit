@@ -26,7 +26,6 @@ import { navLinks, serviceLinks, siteConfig } from "@/lib/site";
 import { regionShort, regionTagline } from "@/lib/region";
 import { useRegion } from "@/components/region/region-context";
 import { CartButton } from "@/components/cart/cart-button";
-import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/app/actions/auth";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 
@@ -127,13 +126,26 @@ export function SiteHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Signed-in state for the account menu only (every real auth check is
+  // server-side). The Supabase client is imported after the page's load event
+  // so its ~50 KB stays off the first load; INITIAL_SESSION reads the session
+  // from the cookie, so there is no network call on page view.
   useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => setUser(data.user));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
-      setUser(session?.user ?? null);
-    });
-    return () => subscription.unsubscribe();
+    let unsubscribe = () => {};
+    let cancelled = false;
+    const start = () =>
+      import("@/lib/supabase/client").then(({ createClient }) => {
+        if (cancelled) return;
+        const { data } = createClient().auth.onAuthStateChange((_, session) => setUser(session?.user ?? null));
+        unsubscribe = () => data.subscription.unsubscribe();
+      });
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", start);
+      unsubscribe();
+    };
   }, []);
 
   const inverted = !scrolled;

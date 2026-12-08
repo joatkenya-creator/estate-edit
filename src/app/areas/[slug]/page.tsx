@@ -175,8 +175,8 @@ function AreaResidences({ area, homes }: { area: string; homes: Residence[] }) {
           Homes {atArea(area)}
         </h2>
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {sorted.map((r) => (
-            <ResidenceCard key={r.slug} residence={r} />
+          {sorted.map((r, i) => (
+            <ResidenceCard key={r.slug} residence={r} preload={i === 0} />
           ))}
         </div>
         <Link href="/residences" className="mt-8 inline-block text-sm text-navy underline underline-offset-4 hover:text-gold">
