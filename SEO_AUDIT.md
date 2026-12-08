@@ -319,3 +319,35 @@ Example: `https://estateedit.org/marketplace/hp-elitebook-840-g8-mwt7aeas?utm_so
 - Each file lists the facts it was built from, the media to use (tour video or photo URLs), and one tagged link per channel. GA4 will show these visits as `utm_campaign=marketing_kit`, separate from share-button traffic (`listing_share`).
 - Marketplace posts send buyers to the listing to WhatsApp the seller. Residence posts carry the office WhatsApp number.
 - Notes for posting: TikTok captions can't hold clickable links, so use the bio or link sticker URL. Marketplace photos are WebP; Instagram's app may need them saved as JPEG first. Facebook Marketplace needs a numeric price, so Kings Apollo ("Price on request") should be posted as a regular Facebook post, not a Marketplace listing.
+
+## 10. Phase 6 status (Core Web Vitals), 8 Dec 2026
+
+### What changed
+- **Third-party tags after load:** gtag.js, Clarity and the Meta Pixel load after the load event, where gtag.js used to start at about 250 ms. The `gtag()` queue is still set up at hydration, so early GA4 events (`listing_view`) are queued, not lost. Google Ads now rides on the GA4 gtag.js instead of downloading a second copy.
+- **Header auth:** the Supabase client (~47 KB, ~39 KB unused) is imported after load, and the session is read from the cookie. That removes a request to Supabase Auth on every page view.
+- **LCP images:** area pages preload the first residence photo (it was `loading="lazy"` while being the LCP). `priority` changed to `preload` (deprecated in Next 16).
+- **Residence pages:** `residences/loading.tsx` removed. The data is static, so the skeleton only made the real content stream in behind a swap.
+- **Production images:** `wrangler.jsonc` now has the Cloudflare Images binding. Without it OpenNext serves `/_next/image` as the *original* file, so phones were downloading full-size seller photos. This is the most likely cause of the 8.2 s LCP on the live item page in §4, and it only takes effect on deploy. Free plan: 5,000 unique transformations a month.
+- **Bugs found:** the CSP blocked Clarity's script, so Clarity recorded nothing. It is now allowed, together with GA4's regional collection hosts. The new WhatsApp buttons (white on green-600) failed contrast and moved to green-700.
+
+### Scores (local Lighthouse 12, mobile emulation, `next start`)
+This machine's CPU benchmark swung from 150 to 1,173 between runs (other apps competing), so TBT from a single run is unreliable. The table below is the **median of 3 runs per page**, with old (commit 4aeeabf) and new builds served side by side and run alternately.
+
+| Page | Perf before → after | LCP before → after | TBT before → after | CLS | SEO |
+|---|---|---|---|---|---|
+| Kings Apollo residence | 53 → 52 | 5.7 s → 5.2 s | 5,899 → 3,311 ms | 0 | 100 |
+| Fourways residence | 52 → 60 | 5.0 s → 3.7 s | 2,820 → 2,829 ms | 0 | 100 |
+| `/marketplace` | 58 → 54 | 4.9 s → 4.7 s | 2,478 → 3,991 ms | 0 | 100 |
+| HP EliteBook item | 52 → 58 | 4.6 s → 4.2 s | 2,388 → 1,898 ms | 0 | 100 |
+| `/areas/kileleshwa` | 55 → 59 | 4.7 s → 4.3 s | 2,171 → 1,378 ms | 0 | 100 |
+
+- LCP improved on all five pages. TBT is mixed: what is left is React hydrating the page itself, and that varies with the machine's load.
+- **Accessibility:** Kings Apollo went 96 → 100 after the contrast fix. `/marketplace` stays at 91 because of pre-existing issues: header wordmark contrast over the hero, heading order in the cards, and footer links distinguished by colour only.
+- **Best Practices:** 93 → 79. The CSP error is gone, but Clarity now loads and sets third-party cookies (CLID, MUID, the c.bing.com sync). That is the cost of Clarity working, and it does not affect ranking. To get the score back, turn off cookie sync in Clarity's settings.
+- The local server resizes images with sharp, so local LCP does not show the Cloudflare Images gain. **Re-measure on production with PageSpeed Insights after deploy:** that is the number that matters (field data comes from Chrome UX Report after ~28 days).
+
+### Structured data
+Google's Rich Results Test cannot reach localhost. Every JSON-LD block on 12 pages (2 residences, /residences, /marketplace, 3 items, a category page, 2 area pages, the developer profile and the from-abroad page) was parsed and checked for the fields Google requires: Product/Offer price, currency, availability and image; RealEstateListing; VideoObject; BreadcrumbList; ItemList; Article. **All pass, with no aggregateRating or review anywhere.** After deploy, run https://search.google.com/test/rich-results on one residence and one item URL.
+
+### Notes
+- `NEXT_PUBLIC_GOOGLE_ADS_ID` and `NEXT_PUBLIC_META_PIXEL_ID` are empty in `.env.local`. If production is built from this machine, Ads remarketing and the Pixel are off on the live site.
